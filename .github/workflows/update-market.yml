@@ -19,6 +19,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - run: if [ -f index.html.html ]; then git mv index.html.html index.html; fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
