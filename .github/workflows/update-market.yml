@@ -111,6 +111,52 @@ jobs:
               $('chart').onpointermove=track;
               """+s[end:]
               p.write_text(s,encoding='utf-8')
+      - name: Improve signal display
+        shell: python
+        run: |
+          from pathlib import Path
+          p = Path('index.html')
+          s = p.read_text(encoding='utf-8')
+          if 'RT3_SIGNAL_DISPLAY_V1' not in s:
+              old = "let c=$('chart'),w=c.clientWidth"
+              new = """/* RT3_SIGNAL_DISPLAY_V1 */
+              let msg='',detail='',color='#a9bed0';
+              if(z.off===true){
+                msg='復帰まで あと＋'+Math.max(0,(z.b/z.p-1)*100).toFixed(2)+'%';
+                detail='現在のSMAを基準とした必要上昇率';
+                color='#62d6a6';
+              }else if(z.off===null){
+                msg='判定状態不明';
+              }else if(z.fs===null){
+                msg='FF判定不明';
+              }else if(z.fs===false){
+                msg='金利条件未成立';
+                detail='FF売り状態への転換待ち';
+              }else if(k==='SPX'&&z.count>0){
+                msg='売却まで あと'+Math.max(0,cfg.spdays-z.count)+'営業日';
+                detail='両SELL継続 '+z.count+' / '+cfg.spdays+'日';
+                color='#eac05c';
+              }else if(z.count>0){
+                msg='売却条件成立';
+                color='#ff7777';
+              }else{
+                let n=Math.max(0,(1-z.s/z.p)*100);
+                msg=n>0?'売却ラインまで あと−'+n.toFixed(2)+'%':'売却ライン到達';
+                detail='現在のSMAを基準とした必要下落率';
+                color='#ff7777';
+              }
+              let panel=document.getElementById('rt3-signal-panel');
+              if(!panel){
+                panel=document.createElement('div');
+                panel.id='rt3-signal-panel';
+                panel.style.cssText='margin:12px 0;padding:12px;background:#102030;border-radius:10px';
+                $('stats').insertAdjacentElement('afterend',panel);
+              }
+              panel.innerHTML=`<div style="font-size:23px;font-weight:bold;color:${color}">${msg}</div><small>${detail}</small>`;
+              let c=$('chart'),w=c.clientWidth"""
+              assert old in s
+              s = s.replace(old,new,1)
+              p.write_text(s,encoding='utf-8')
       - name: Commit changes
         run: |
           git config user.name 'github-actions[bot]'
