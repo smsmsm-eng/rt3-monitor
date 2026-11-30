@@ -19,7 +19,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: if [ -f index.html.html ] && [ ! -f index.html ]; then git mv index.html.html index.html; fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -29,14 +28,14 @@ jobs:
         run: |
           import json, re, math
           from pathlib import Path
+          from datetime import datetime, timezone
           import pandas as pd
           import yfinance as yf
           p = Path('index.html')
           html = p.read_text(encoding='utf-8')
           pattern = r'window\.market\s*=\s*(\{.*?\});'
           m = re.search(pattern, html, re.S)
-          if not m:
-              raise ValueError('Embedded market data not found')
+          if not m: raise ValueError('Embedded market data not found')
           data = json.loads(m.group(1))
           for key, ticker in [('TQQQ','TQQQ'),('SPX','^GSPC'),('NDX','^NDX')]:
               df = yf.Ticker(ticker).history(period='max', auto_adjust=False)
@@ -44,119 +43,18 @@ jobs:
               s = df[col].dropna()
               now = pd.Timestamp.now(tz='America/New_York')
               rows = [[d.strftime('%Y-%m-%d'),float(v)] for d,v in s.items() if math.isfinite(v) and v>0 and (d.date()<now.date() or (d.date()==now.date() and now.hour>=17))]
-              if len(rows)<200 or rows[-1][0]<data[key][-1][0]:
-                  raise ValueError(key+' missing or stale')
+              if len(rows)<200 or rows[-1][0]<data[key][-1][0]: raise ValueError(key+' missing or stale')
               data[key] = rows
           f = pd.read_csv('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF')
           s = pd.to_numeric(f['DFF'],errors='coerce')
           rows = [[str(d),float(v)] for d,v in zip(f.iloc[:,0],s) if math.isfinite(v)]
-          if len(rows)<200 or rows[-1][0]<data['DFF'][-1][0]:
-              raise ValueError('DFF missing or stale')
+          if len(rows)<200 or rows[-1][0]<data['DFF'][-1][0]: raise ValueError('DFF missing or stale')
           data['DFF']=rows
           html = html[:m.start()]+'window.market='+json.dumps(data,separators=(',',':'))+';'+html[m.end():]
+          html = re.sub(r'window\.marketFetchedAt\s*=\s*(?:null|"[^"]*");', 'window.marketFetchedAt='+json.dumps(datetime.now(timezone.utc).isoformat())+';', html, count=1)
           html = html.replace('保存データ版 · 日足・終値ベース','自動更新版 · 日足・終値ベース').replace('自動取得・リアルタイム配信は未接続。','GitHub Actionsで定期更新（リアルタイムではありません）。')
           html = html.replace("Object.assign(market,JSON.parse(localStorage.rt3data||'{}'))", "/* use published market data */")
           p.write_text(html,encoding='utf-8')
-      - name: Add chart crosshair
-        shell: python
-        run: |
-          from pathlib import Path
-          p = Path('index.html')
-          s = p.read_text(encoding='utf-8')
-          if 'RT3_CROSSHAIR_V1' not in s:
-              assert 'function draw(){' in s
-              s = s.replace('function draw(){', 'function draw(selected=-1){', 1)
-              old = "g.fillText(z.d,w-105,310)}"
-              new = """g.fillText(z.d,w-105,310);
-              /* RT3_CROSSHAIR_V1 */
-              if(Number.isInteger(selected)&&selected>=0&&selected<shown.length){
-                let q=shown[selected],xx=x(selected);
-                g.save();
-                g.strokeStyle='#ffffffaa';
-                g.lineWidth=1;
-                g.setLineDash([4,4]);
-                g.beginPath();
-                g.moveTo(xx,8);
-                g.lineTo(xx,288);
-                g.stroke();
-                g.setLineDash([]);
-                for(let [key,color] of [['p','#78b8ff'],['m','#eac05c'],['s','#ff7777'],['b','#62d6a6']]){
-                  if(!Number.isFinite(q[key]))continue;
-                  g.beginPath();
-                  g.arc(xx,y(q[key]),key==='p'?5:3.5,0,Math.PI*2);
-                  g.fillStyle=color;
-                  g.fill();
-                  g.strokeStyle='#ffffff';
-                  g.lineWidth=1;
-                  g.stroke();
-                }
-                g.restore();
-              }
-              }"""
-              assert old in s
-              s = s.replace(old,new,1)
-              start = s.index("$('chart').onpointermove=")
-              end = s.index("$('asset').onchange=",start)
-              s = s[:start]+"""$('chart').style.touchAction='pan-y';
-              function track(e){
-                if(!shown.length)return;
-                let c=$('chart'),r=c.getBoundingClientRect();
-                let i=Math.round((e.clientX-r.left-8)/(c.clientWidth-66)*(shown.length-1));
-                i=Math.max(0,Math.min(shown.length-1,i));
-                let z=shown[i];
-                draw(i);
-                $('hover').textContent=`${z.d}  終値 ${z.p.toFixed(2)}  乖離 ${z.dev.toFixed(2)}%  SMA ${z.m.toFixed(2)}  売却 ${z.s.toFixed(2)}  復帰 ${z.b.toFixed(2)}`;
-              }
-              $('chart').onpointerdown=track;
-              $('chart').onpointermove=track;
-              """+s[end:]
-              p.write_text(s,encoding='utf-8')
-      - name: Improve signal display
-        shell: python
-        run: |
-          from pathlib import Path
-          p = Path('index.html')
-          s = p.read_text(encoding='utf-8')
-          if 'RT3_SIGNAL_DISPLAY_V1' not in s:
-              old = "let c=$('chart'),w=c.clientWidth"
-              new = """/* RT3_SIGNAL_DISPLAY_V1 */
-              let msg='',detail='',color='#a9bed0';
-              if(z.off===true){
-                msg='復帰まで あと＋'+Math.max(0,(z.b/z.p-1)*100).toFixed(2)+'%';
-                detail='現在のSMAを基準とした必要上昇率';
-                color='#62d6a6';
-              }else if(z.off===null){
-                msg='判定状態不明';
-              }else if(z.fs===null){
-                msg='FF判定不明';
-              }else if(z.fs===false){
-                msg='金利条件未成立';
-                detail='FF売り状態への転換待ち';
-              }else if(k==='SPX'&&z.count>0){
-                msg='売却まで あと'+Math.max(0,cfg.spdays-z.count)+'営業日';
-                detail='両SELL継続 '+z.count+' / '+cfg.spdays+'日';
-                color='#eac05c';
-              }else if(z.count>0){
-                msg='売却条件成立';
-                color='#ff7777';
-              }else{
-                let n=Math.max(0,(1-z.s/z.p)*100);
-                msg=n>0?'売却ラインまで あと−'+n.toFixed(2)+'%':'売却ライン到達';
-                detail='現在のSMAを基準とした必要下落率';
-                color='#ff7777';
-              }
-              let panel=document.getElementById('rt3-signal-panel');
-              if(!panel){
-                panel=document.createElement('div');
-                panel.id='rt3-signal-panel';
-                panel.style.cssText='margin:12px 0;padding:12px;background:#102030;border-radius:10px';
-                $('stats').insertAdjacentElement('afterend',panel);
-              }
-              panel.innerHTML=`<div style="font-size:23px;font-weight:bold;color:${color}">${msg}</div><small>${detail}</small>`;
-              let c=$('chart'),w=c.clientWidth"""
-              assert old in s
-              s = s.replace(old,new,1)
-              p.write_text(s,encoding='utf-8')
       - name: Commit changes
         run: |
           git config user.name 'github-actions[bot]'
@@ -164,7 +62,12 @@ jobs:
           git add index.html
           git diff --cached --quiet || git commit -m 'Update market data'
           git push
-      - run: mkdir -p _site && cp index.html _site/
+      - run: |
+          mkdir -p _site
+          cp index.html _site/
+          for f in manifest.json sw.js icon*.png icon*.svg; do
+            if [ -f "$f" ]; then cp "$f" _site/; fi
+          done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
