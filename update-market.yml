@@ -1,21 +1,32 @@
-name: Update market data
+name: RT3 v2 market update and deploy
 on:
   workflow_dispatch:
   schedule:
     - cron: '30 22 * * 1-6'
 permissions:
   contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: rt3-market-pages
+  cancel-in-progress: false
 jobs:
   update:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pandas yfinance
-      - run: python update_market.py
-      - run: |
+      - name: Install dependencies
+        run: pip install pandas yfinance
+      - name: Fetch market data (v2)
+        run: python update_market.py
+      - name: Commit market data
+        run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add market.json
@@ -23,3 +34,18 @@ jobs:
             git commit -m 'Update RT3 market data'
             git push
           fi
+      - name: Prepare site
+        run: |
+          mkdir -p _site
+          cp index.html rt3.js sw.js market.json _site/
+          for f in manifest.json manifest.webmanifest *.png *.ico *.svg *.webp *.jpg *.jpeg CNAME; do
+            if [ -f "$f" ]; then cp "$f" _site/; fi
+          done
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
