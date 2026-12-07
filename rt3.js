@@ -168,29 +168,42 @@ function renderProjection(plan,a){const node=$('projectedBody');if(!plan.project
 function renderAmounts(){ $('projectedBody').textContent='売買金額の確定後に表示します。実残高は変更しません。';const has=amountIds.some(id=>readAmount(id)!==null);if(!has){const n=document.createElement('p');n.className='secondary-note';n.textContent='資産額を入力すると、ここに商品別の売却・購入額を表示します。';$('actionSteps').prepend(n);return;}const hold=msg=>{const n=document.createElement('div');n.className='amount-hold';n.textContent='金額指示：'+msg;$('actionSteps').prepend(n);$('aStamp').textContent=msg;};if(restoredNeedsConfirmation){hold('前回保存した入力です。現在の残高・保有状態を確認し、上の確認ボタンを押してください。');return;}if(!confirmed){hold('7項目を入力（保有なしは0）、または退避元の入力を確認してください。実配分は上部に表示済み。');return;}if(!latest||!ready||confirmed.day!==latest.d){if(ready&&latest&&confirmed.day!==latest.d)$('topConfirm').hidden=false;hold('市場データが未確定／更新あり。売買額は保留（実配分は表示）。最新データを確認して再計算してください。');return;}const plan=amountPlan(confirmed,latest,model),node=document.createElement('div');node.className='amount-notice';const h=document.createElement('strong');h.textContent='本日の売買金額（概算・注文は行いません）';node.append(h);for(const r of plan){const div=document.createElement('div');div.className='actionrow';const strong=document.createElement('strong');strong.textContent=r.label;div.append(strong);for(const line of r.lines){const p=document.createElement('p');p.textContent=line;if(line.includes('万円'))p.className='amount-result';div.append(p)}node.append(div)}const note=document.createElement('small');note.textContent='売買額は評価額ベース。実際の口数・税・受渡を確認。NISAは売買しない。売買後に実残高を手動更新してください。';node.append(note);$('actionSteps').replaceChildren(node);renderProjection(plan,confirmed);}
 
 $('period').onchange=()=>{const custom=$('period').value==='custom';$('chartDates').hidden=!custom;if(custom&&model){const b=chartBounds(),r=customRange||displayRange||{from:subtractMonths(b.to,3),to:b.to};for(const id of ['chartFrom','chartTo']){$(id).min=b.from;$(id).max=b.to;} $('chartFrom').value=r.from;$('chartTo').value=r.to;customRange=r;}draw();saveLocal();};$('chartApply').onclick=()=>{if(!model)return;const from=$('chartFrom').value,to=$('chartTo').value,b=chartBounds();if(!from||!to||from>to||from<b.from||to>b.to){$('chartRange').textContent=`開始日・終了日を ${b.from} ～ ${b.to} の範囲で指定してください（開始日≦終了日）。`;return;}customRange={from,to};draw();saveLocal();};for(let id of ['heldLev','heldSP','heldBond','phase'])$(id).onchange=renderAction;// One refresh control for the shared market snapshot; never changes asset inputs.
-const refreshPanel=document.createElement('div');refreshPanel.id='marketRefreshPanel';refreshPanel.innerHTML=`<button id="marketRefresh" type="button">↻ 指標を一括更新</button><p id="marketRefreshStatus" class="secondary-note" role="status" aria-live="polite">最新公開データを確認します。</p>`;
+const refreshPanel=document.createElement('div');refreshPanel.id='marketRefreshPanel';refreshPanel.innerHTML=`<button id="marketRefresh" type="button">↻ 指標を一括更新</button><p id="marketRefreshStatus" class="secondary-note" role="status" aria-live="polite">リポジトリの最新データを確認します。</p>`;
 head.nextElementSibling.after(refreshPanel);
 css.textContent+=`#marketRefreshPanel{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:10px 0 14px}#marketRefresh{background:#263a50;color:#fff;border:1px solid #7b96af;border-radius:8px;padding:10px 14px;font-size:15px;font-weight:600;min-height:44px;cursor:pointer}#marketRefresh:disabled{opacity:.6;cursor:wait}#marketRefreshStatus{margin:0;flex:1 1 190px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}`;
 let refreshing=false;
 async function refreshMarket(){
   if(refreshing)return;
-  refreshing=true;const button=$('marketRefresh'),notice=$('marketRefreshStatus');button.disabled=true;button.textContent='更新中…';notice.textContent='公開市場データを取得中…';
+  refreshing=true;const button=$('marketRefresh'),notice=$('marketRefreshStatus');button.disabled=true;button.textContent='更新中…';notice.textContent='GitHubの市場データを確認中…';
   const previousDay=latest?.d,previousMarket=market;let timer;
   try{
     const controller=new AbortController();timer=setTimeout(()=>controller.abort(),15000);
-    const url=new URL('market.json',location.href);url.searchParams.set('_refresh',String(Date.now()));
-    const response=await fetch(url,{cache:'no-store',signal:controller.signal});
-    if(!response.ok)throw Error('HTTP '+response.status);
-    const data=await response.json(),m=data.market||data;
-    const keys=['SPX','NDX','TQQQ','IEI','DFF'];
-    if(!keys.every(k=>Array.isArray(m[k])&&m[k].length>200))throw Error('series missing');
-    const candidate=calculate(asofMarket(m,expectedSession(nyClock()))),next=candidate.h.at(-1);
-    if(!next||next.position===null||!candidate.tq.length||!candidate.ie.length||(previousDay&&next.d<previousDay))throw Error('invalid or older snapshot');
+    const raw=new URL('https://raw.githubusercontent.com/smsmsm-eng/rt3-monitor/main/market.json');
+    const pages=new URL('market.json',location.href);
+    const cutoff=expectedSession(nyClock());
+    async function readSnapshot(url,label){
+      url.searchParams.set('_refresh',String(Date.now()));
+      const response=await fetch(url,{cache:'no-store',signal:controller.signal,credentials:'omit'});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      const data=await response.json(),m=data.market||data;
+      const keys=['SPX','NDX','TQQQ','IEI','DFF'];
+      if(!m||!keys.every(k=>Array.isArray(m[k])&&m[k].length>200))throw Error('series missing');
+      const candidate=calculate(asofMarket(m,cutoff)),next=candidate.h.at(-1);
+      if(!next||next.position===null||!candidate.tq.length||!candidate.ie.length||(previousDay&&next.d<previousDay))throw Error('invalid or older snapshot');
+      const age=(Date.parse(next.d)-Date.parse(next.ff?.[0]||''))/86400000;
+      const aligned=next.nd?.d===next.d&&candidate.tq.at(-1)?.d===next.d&&candidate.ie.at(-1)?.d===next.d&&age>=0&&age<=5;
+      return {m,label,day:next.d,aligned};
+    }
+    const results=await Promise.allSettled([readSnapshot(raw,'GitHub直接取得'),readSnapshot(pages,'Pages取得')]);
+    const valid=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
+    if(!valid.length)throw Error('no valid snapshot');
+    valid.sort((a,b)=>b.day.localeCompare(a.day)||Number(b.aligned)-Number(a.aligned)||Number(b.label==='GitHub直接取得')-Number(a.label==='GitHub直接取得'));
+    const {m,label}=valid[0];
     const prior=confirmed?.day;market=m;source='更新ファイル';render();
     if(prior&&latest?.d!==prior){restoredNeedsConfirmation=true;confirmed=null;for(const id of controls.filter(x=>x!=='aProduct'))$(id).value='?';renderAction();}
     else if(!restoredNeedsConfirmation&&amountIds.some(id=>readAmount(id)!==null)){syncAmounts();renderAction();}
     const checked=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tokyo'});
-    notice.textContent=`${checked} 確認（日本時間）／米国終値 ${latest?.d??'不明'}。${!ready?'最新確定日の整合未確認・売買判定保留。':previousDay===latest?.d?'公開データ取得済み（終値日は同じ）。':'新しい終値で全指標を更新しました。'}`;
+    notice.textContent=`${checked} 確認（日本時間）／${label}／米国終値 ${latest?.d??'不明'}。${!ready?'最新確定日の整合未確認・売買判定保留。':previousDay===latest?.d?'データ取得済み（終値日は同じ）。':'新しい終値で全指標を更新しました。'}`;
   }catch(e){
     market=previousMarket;source='保存データ';render();
     notice.textContent='更新できませんでした。前回取得・保存データを表示中（売買判定保留）。通信を確認して再試行してください。';
