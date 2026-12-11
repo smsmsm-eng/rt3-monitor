@@ -1,0 +1,93 @@
+name: RT3 v2 market update and deploy
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 22 * * 1-6'
+permissions:
+  contents: write
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: rt3-market-pages
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install pandas yfinance
+      - name: Fetch and commit market data (retry on push failure)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            # Reset only this disposable runner to the latest remote main.
+            git fetch origin refs/heads/main
+            git reset --hard FETCH_HEAD
+            python update_market.py
+            git add market.json
+            if git diff --cached --quiet; then
+              echo 'Market data already up to date.'
+              exit 0
+            fi
+            git commit -m 'Update RT3 market data'
+            if git push origin HEAD:refs/heads/main; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Push failed; fetching latest main and recalculating (attempt $attempt)."
+              sleep $((attempt * 5))
+            fi
+          done
+          echo '::error::Market data push failed after three attempts.'
+          exit 1
+      - name: Prepare site
+        run: |
+          mkdir -p _site
+          cp index.html rt3.js sw.js market.json _site/
+          for f in manifest.json manifest.webmanifest *.png *.ico *.svg *.webp *.jpg *.jpeg CNAME; do
+            if [ -f "$f" ]; then cp "$f" _site/; fi
+          done
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+          name: github-pages-${{ github.run_attempt }}
+      - name: Wait for Pages artifact to be visible
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 24); do
+            if count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" -f name="$ARTIFACT_NAME" --jq '[.artifacts[] | select(.expired == false)] | length'); then
+              if [ "$count" -eq 1 ]; then
+                echo "Artifact $ARTIFACT_NAME is visible."
+                exit 0
+              fi
+            fi
+            echo "Waiting for artifact visibility ($attempt/24)."
+            if [ "$attempt" -lt 24 ]; then sleep 5; fi
+          done
+          echo '::error::Pages artifact was not visible after polling.'
+          exit 1
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
