@@ -1,6 +1,11 @@
 name: RT3 v2 market update and deploy
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'rt3.js'
+      - '.github/workflows/update-market.yml'
   schedule:
     - cron: '30 22 * * 1-6'
 permissions:
@@ -19,13 +24,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: github.event_name != 'push'
         with:
           python-version: '3.12'
       - name: Install dependencies
+        if: github.event_name != 'push'
         run: pip install pandas yfinance
       - name: Fetch market data (v2)
+        if: github.event_name != 'push'
         run: python update_market.py
       - name: Commit market data
+        if: github.event_name != 'push'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
