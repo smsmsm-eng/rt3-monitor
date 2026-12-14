@@ -2,9 +2,9 @@ import io,json,datetime as dt,urllib.request
 import pandas as pd,yfinance as yf
 from pathlib import Path
 market={}
-for key,ticker in [('SPX','^GSPC'),('NDX','^NDX'),('TQQQ','TQQQ'),('IEI','IEI')]:
+for key,ticker in [('SPX','^GSPC'),('NDX','^NDX'),('TQQQ','TQQQ'),('QLD','QLD'),('IEI','IEI')]:
     f=yf.download(ticker,start='1990-01-01',auto_adjust=False,progress=False,threads=False)
-    col='Adj Close' if key in ('TQQQ','IEI') else 'Close'
+    col='Adj Close' if key in ('TQQQ','QLD','IEI') else 'Close'
     x=f[col]
     if isinstance(x,pd.DataFrame): x=x.iloc[:,0]
     x=x.dropna()

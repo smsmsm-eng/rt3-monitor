@@ -1,10 +1,12 @@
-name: RT3 v2 market update and deploy
+name: RT3 v4 market update and deploy
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - 'rt3.js'
+      - 'update_market.py'
+      - 'test-v4.cjs'
       - '.github/workflows/update-market.yml'
   schedule:
     - cron: '30 22 * * 1-6'
@@ -23,18 +25,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check v4 JavaScript and rule tests
+        run: node --check rt3.js && node test-v4.cjs
       - uses: actions/setup-python@v5
-        if: github.event_name != 'push'
         with:
           python-version: '3.12'
       - name: Install dependencies
-        if: github.event_name != 'push'
         run: pip install pandas yfinance
-      - name: Fetch market data (v2)
-        if: github.event_name != 'push'
+      - name: Fetch market data (v4)
         run: python update_market.py
       - name: Commit market data
-        if: github.event_name != 'push'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

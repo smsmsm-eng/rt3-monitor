@@ -1,0 +1,25 @@
+const fs=require('node:fs'), vm=require('node:vm');
+const src=fs.readFileSync('rt3.js','utf8');
+const ctx=vm.createContext({window:{embedded:{}},console,money:x=>String(x),validDate:()=>false});
+vm.runInContext(src.slice(0,src.indexOf('// v4:'))+'\n'+src.slice(src.indexOf('function amountPlan('),src.indexOf('function renderProjection(')),ctx);
+vm.runInContext(`
+const normal={position:1}, partial={position:.25}, full={position:0};
+if(positionFor(partial,'form')!==.25||positionFor(partial,'late')!==0||positionFor(partial,'?')!==null||positionFor(full,'late')!==0||positionFor(normal,'late')!==1)throw Error('phase position');
+if(firstTarget('form')!==.4||firstTarget('late')!==.6||phaseTarget('late')!==.6)throw Error('allocation');
+if(dipFor('late')!==-5||upFor('late')!==10||dipFor('form')!==-7.5||upFor('form')!==15)throw Error('threshold');
+const mk=(end)=>Array.from({length:51},(_,i)=>[new Date(Date.UTC(2020,0,i+1)).toISOString().slice(0,10),i===50?end:100]);
+const modelTest=calculate({TQQQ:mk(112),QLD:mk(112)});
+if(!modelTest.ql.at(-1).trigger||modelTest.tq.at(-1).trigger)throw Error('independent QLD trigger');
+const a={aLev:60,aSP:40,aCash:0,aBond:0,aWait:0,aReserve:0,aUnassigned:0,aPoolPct:null,aCostL:60,aCostS:40,aCostB:0,heldLev:'1',heldSP:'1',heldBond:'none',phase:'late',aProduct:'late',aGain:'yes',aDip:'yes',aMonthly:'no',aFirst:'no'};
+let p=amountPlan(a,partial,{bond:false,tq:[],ql:[]}).project;
+if(!p||p.aLev!==0||p.aSP!==0||p.aCash!==100)throw Error('late vol exit');
+p=amountPlan({...a,phase:'form',aProduct:'form'},partial,{bond:false,tq:[],ql:[]}).project;
+if(!p||p.aLev!==15||p.aSP!==10||p.aCash!==75)throw Error('form partial exit');
+p=amountPlan({...a,aLev:0,aSP:0,aCash:100,heldLev:'0',heldSP:'0',heldBond:'cash',aFirst:'yes',aEntry:0},normal,{bond:false,tq:[],ql:[]}).project;
+if(!p||p.aLev!==60||p.aSP!==40)throw Error('late first recovery');
+p=amountPlan({...a,aLev:0,aSP:0,aCash:100,heldLev:'0',heldSP:'0',heldBond:'cash',aFirst:'yes',aEntry:0,phase:'form',aProduct:'form'},normal,{bond:false,tq:[],ql:[]}).project;
+if(!p||p.aLev!==40||p.aSP!==60)throw Error('form first recovery');
+p=amountPlan(a,normal,{bond:false,tq:[{trigger:false,dev:0}],ql:[{trigger:true,dev:11}]}).project;
+if(!p||p.aLev!==36||p.aWait!==24)throw Error('late QLD profit');
+`,ctx);
+console.log('RT3 v4 rule checks passed');
