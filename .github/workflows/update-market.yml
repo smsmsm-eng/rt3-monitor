@@ -1,4 +1,4 @@
-name: RT3 private market update
+name: RT3 v5 r1 market update and Pages deploy
 on:
   workflow_dispatch:
   push:
@@ -8,15 +8,16 @@ on:
       - 'index.html'
       - 'update_market.py'
       - 'test-v4.cjs'
-      - 'cloudflare/**'
-      - 'wrangler.json'
+      - 'sw.js'
       - '.github/workflows/update-market.yml'
   schedule:
     - cron: '30 22 * * 1-6'
 permissions:
   contents: write
+  pages: write
+  id-token: write
 concurrency:
-  group: rt3-private-market
+  group: rt3-market-pages
   cancel-in-progress: false
 jobs:
   update:
@@ -25,12 +26,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Check application and private authorization
+      - name: Check v5 r1 application and rule tests
         run: |
           node --check rt3.js
           node test-v4.cjs
-          node cloudflare/build.mjs
-          node cloudflare/test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -53,3 +52,26 @@ jobs:
             sleep $((attempt*5))
           done
           exit 1
+      - name: Prepare public site (allowlist only)
+        run: |
+          mkdir -p _site
+          cp index.html rt3.js sw.js market.json _site/
+          touch _site/.nojekyll
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+          name: github-pages-${{ github.run_attempt }}
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
