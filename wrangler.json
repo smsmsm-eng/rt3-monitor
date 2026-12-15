@@ -1,0 +1,11 @@
+{
+  "name": "rt3-monitor",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "build": {
+    "command": "node cloudflare/build.mjs"
+  }
+}

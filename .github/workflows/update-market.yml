@@ -1,60 +1,55 @@
-name: RT3 v4 market update and deploy
+name: RT3 private market update
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - 'rt3.js'
+      - 'index.html'
       - 'update_market.py'
       - 'test-v4.cjs'
+      - 'cloudflare/**'
+      - 'wrangler.json'
       - '.github/workflows/update-market.yml'
   schedule:
     - cron: '30 22 * * 1-6'
 permissions:
   contents: write
-  pages: write
-  id-token: write
 concurrency:
-  group: rt3-market-pages
+  group: rt3-private-market
   cancel-in-progress: false
 jobs:
   update:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check v4 JavaScript and rule tests
-        run: node --check rt3.js && node test-v4.cjs
+        with:
+          ref: main
+      - name: Check application and private authorization
+        run: |
+          node --check rt3.js
+          node test-v4.cjs
+          node cloudflare/build.mjs
+          node cloudflare/test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Install dependencies
         run: pip install pandas yfinance
-      - name: Fetch market data (v4)
-        run: python update_market.py
-      - name: Commit market data
+      - name: Fetch and commit market data
+        shell: bash
         run: |
+          set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add market.json
-          if ! git diff --cached --quiet; then
+          for attempt in 1 2 3; do
+            git fetch origin refs/heads/main
+            git reset --hard FETCH_HEAD
+            python update_market.py
+            git add market.json
+            if git diff --cached --quiet; then exit 0; fi
             git commit -m 'Update RT3 market data'
-            git push
-          fi
-      - name: Prepare site
-        run: |
-          mkdir -p _site
-          cp index.html rt3.js sw.js market.json _site/
-          for f in manifest.json manifest.webmanifest *.png *.ico *.svg *.webp *.jpg *.jpeg CNAME; do
-            if [ -f "$f" ]; then cp "$f" _site/; fi
+            if git push origin HEAD:refs/heads/main; then exit 0; fi
+            sleep $((attempt*5))
           done
-          touch _site/.nojekyll
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          exit 1
