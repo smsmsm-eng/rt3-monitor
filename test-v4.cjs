@@ -33,3 +33,9 @@ check(!allocationTarget(x,{position:null}),'unknown market');
 let r=dailyPlan(x,{position:1},{dev:0},1);check(!r.project&&r.status==='住宅資金確保を優先','housing pause');
 r=dailyPlan({...x,trade:'normal',lev:30,bond:70,cash:0,bondCash:0},{position:0},{dev:0},1);check(r.project.aLev===0,'housing pause does not block retreat sale');
 `);console.log('Allocation display and manual housing pause tests passed');
+
+vm.runInNewContext(src+'\n'+`
+if(conciseLine({name:'退避中の新規積立は円現金',detail:'株式には使わない。',amount:20},false).detail!=='')throw Error('routine note');
+if(conciseLine({name:'レバナス全額売却',detail:'取得原価不明・税引前概算',amount:20},false).detail!=='受渡後に再計算 ／ 税引前概算')throw Error('settlement warning');
+if(conciseLine({name:'判定保留',detail:'市場データを確認',amount:null},true).detail!=='市場データを確認')throw Error('blocked warning');
+`);console.log('Concise presentation tests passed');
