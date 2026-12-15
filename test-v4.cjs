@@ -19,3 +19,17 @@ r=dailyPlan({...x,trade:'pending'},on,q);ok(!r.project,'pending block');
 const m=migrateDaily({values:{aLev:'0',aBond:'0',aSP:'0',aCash:'10',aRetCash:'20',aWait:'30',aUnassigned:'40',aNisaCash:'560',aReserve:'500',aFirst:'no',heldLev:'0',phase:'form'}});
 ok(m.cash==='100'&&m.profit==='30'&&m.bondCash==='10'&&!m.legacyOK&&m.trade==='retreated','migration excludes reserves and requires confirmation');
 `);console.log('Compact daily UI adapter tests passed');
+
+vm.runInNewContext(src+'\n'+`
+const check=(v,m)=>{if(!v)throw Error(m)};
+const x={lev:0,bond:0,cash:100,profit:0,bondCash:100,trade:'first',phase:'form',legacyOK:true,trim:'?',gain:'?',costL:null,costB:null};
+let a=allocationTarget(x,{position:1});check(a.lev===30&&a.bond===70&&a.cash===0,'initial target');
+a=allocationTarget({...x,trade:'normal',lev:40,bond:40,cash:20,bondCash:0,profit:10},{position:1});check(a.lev===90&&a.bond===0&&a.cash===10,'protect profit in formation target');
+a=allocationTarget({...x,trade:'normal',phase:'late',lev:40,bond:40,cash:20,bondCash:0,profit:10},{position:1});check(a.lev===80&&a.bond===10&&a.cash===10,'late target');
+a=allocationTarget({...x,trade:'retreated',lev:0,bond:70,cash:30,bondCash:5,profit:10},{position:0});check(a.lev===0&&a.bond===75&&a.cash===25,'retreat cash preserved in target');
+a=allocationTarget({...x,trade:'normal',lev:70,bond:0,cash:30,bondCash:5,profit:10},{position:0});check(a.lev===0&&a.bond===75&&a.cash===25,'retreat target sale proceeds to bonds');
+check(!allocationTarget({...x,cash:5,bondCash:6},{position:0}),'invalid split');
+check(!allocationTarget(x,{position:null}),'unknown market');
+let r=dailyPlan(x,{position:1},{dev:0},1);check(!r.project&&r.status==='住宅資金確保を優先','housing pause');
+r=dailyPlan({...x,trade:'normal',lev:30,bond:70,cash:0,bondCash:0},{position:0},{dev:0},1);check(r.project.aLev===0,'housing pause does not block retreat sale');
+`);console.log('Allocation display and manual housing pause tests passed');
