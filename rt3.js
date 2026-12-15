@@ -25,52 +25,62 @@ function amountPlan(a,z,q,houseShort=0){
  const say=(name,amount=null,detail='')=>lines.push({name,amount,detail});
  const result=(status,project=true)=>({status,lines,tax,project:project?p:null});
  const hold=(status,detail)=>{say(status,null,detail);return result(status,false)};
- const cashTotal=()=>p.aLev+p.aBond+p.aCash+p.aWait;
+ const cashTotal=()=>p.aLev+p.aBond+p.aCash+p.aRetCash+p.aWait;
  const rate=(id,cost)=>p[id]>0&&Number.isFinite(p[cost])?Math.max(0,1-p[cost]/p[id])*.20315:0;
  function sale(id,cost,x,to,label){x=Math.min(p[id],Math.max(0,x));if(x<=1e-8)return;const base=p[id],known=Number.isFinite(p[cost]),t=x*rate(id,cost);tax.sum+=t;tax.unknown||=!known;p[id]-=x;p[to]+=x-t;if(known)p[cost]*=1-x/base;say(label,x,known?'概算税額 '+t.toFixed(2)+'万円。受取額を確認。':'取得原価不明・税引前概算。受取額を確認。');}
  function move(from,to,x,label){x=Math.min(p[from],Math.max(0,x));if(x<=1e-8)return;p[from]-=x;p[to]+=x;say(label,x);}
  if(!z||![0,1].includes(z.position)||T===null)return hold('判定保留','市場データ・運用段階を確認。');
- if(['aLev','aSP','aBond','aCash','aWait','aReserve','aUnassigned','aNisaCash'].some(k=>!Number.isFinite(a[k])||a[k]<0))return hold('残高確認','未入力と保有なし（0）を区別して全項目を入力。');
+ if(['aLev','aSP','aBond','aCash','aRetCash','aWait','aReserve','aUnassigned','aNisaCash'].some(k=>!Number.isFinite(a[k])||a[k]<0))return hold('残高確認','未入力と保有なし（0）を区別して全項目を入力。');
  if(a.heldLev==='pending'||a.heldBond==='pending')return hold('受渡待ち','重複注文せず実残高確定後に再計算。');
  if(a.aSP>0||a.aLev>0&&a.aProduct!=='late'||a.aBond>0&&a.heldBond!=='bond')return hold('旧戦略からの移行確認','旧トリナス・旧特定S&P500・旧債券を自動転換しない。新商品の実残高と取得原価・受渡を確認。');
- if(!['0','1'].includes(a.heldLev)||a.heldLev==='0'&&a.aLev>0)return hold('保有状態確認','通常保有か全額退避済か、評価額との整合を確認。');
+ if(!['0','1','recovering'].includes(a.heldLev)||a.heldLev==='0'&&a.aLev>0)return hold('保有状態確認','通常保有か全額退避済か、評価額との整合を確認。');
  if(z.position===0&&a.aLev>0){sale('aLev','aCostL',p.aLev,'aCash','レバナス全額売却');return result('全額退避：株式売却の受渡後に債券購入');}
  if(houseShort>0)return hold('住宅資金の確保優先','不足 '+houseShort.toFixed(2)+'万円。必要額を確保し実残高を更新。');
  if(a.phase==='form'&&(a.aAge>=40||a.aNetTotal>=15000))return hold('保全期への不可逆移行','運用段階を保全期に変更し一度限りの配分調整を確認。');
  if(!['yes','no'].includes(a.aFirst))return hold('初回投資状態確認','新戦略で初回投資を実行したか選択。');
  if(a.aFirst==='yes'&&a.aLev>0)return hold('初回状態不一致','既にレバナスを保有中。初回状態を確認。');
  if(a.aFirst==='yes'){if(!Number.isFinite(a.aEntry)||a.aEntry>a.aUnassigned)return hold('初回資金確認','未配分現金から使用する額を入力。使わない場合0。');move('aUnassigned','aCash',a.aEntry,'初回に指定した運用資金を合流');}
- if(z.position===0){move('aCash','aBond',p.aCash,'為替ヘッジ付き7〜10年米国債購入');return result('全額退避継続・株式購入なし');}
+ if(z.position===0){move('aCash','aBond',p.aCash,'売却代金・初期待機資金：為替ヘッジ付き7〜10年米国債購入');if(p.aRetCash>0)say('退避中の新規積立は円現金のまま',p.aRetCash,'債券購入・株式購入に使わない。');return result('全額退避継続・株式購入なし');}
  if(a.phase==='late'&&!['yes','done'].includes(a.aMonthly))return hold('保全期移行確認','移行調整の未実施／実施済を確認。');
  if(a.phase==='late'&&a.aMonthly==='yes'&&p.aLev>T*cashTotal()+1e-8){
   const x=(p.aLev-T*cashTotal())/(1-T*rate('aLev','aCostL'));
   sale('aLev','aCostL',x,'aCash','保全期移行：80%超過分の売却');return result('一方向の移行調整・受渡後に残額を債券へ');
  }
- if(a.aFirst==='yes'||a.heldLev==='0'){
+ if(a.aFirst==='yes'||['0','recovering'].includes(a.heldLev)){
   const first=a.aFirst==='yes',R=first?.3:T,need=Math.max(0,R*cashTotal()-p.aLev);
-  if(need>p.aCash+1e-8&&p.aBond>0){
-   const r=rate('aBond','aCostB'),x=Math.min(p.aBond,(need-p.aCash)/(1-r+R*r));
-   sale('aBond','aCostB',x,'aCash','初回／復帰準備：必要額の債券売却');return result('債券売却の受渡後、実受取額で再計算');
+  const free=p.aRetCash+p.aCash;
+  if(!first&&need>free+1e-8&&free>1e-8){
+   move('aRetCash','aLev',Math.min(need,p.aRetCash),'復帰：退避中積立の円現金から先にレバナス購入');
+   move('aCash','aLev',Math.min(p.aCash,Math.max(0,need-(p.aLev-a.aLev))),'復帰：その他運用待機現金から購入');
+   return result('円現金分を先に復帰。注文・受渡後に実残高を入力し「復帰途中」を選択。不足分のみ債券売却で補う。');
   }
-  move('aCash','aLev',need,first?'初回30%レバナス購入':'一括復帰：目標までレバナス購入');move('aCash','aBond',p.aCash,'残額をヘッジ付き7〜10年米国債へ');return result('約定・受渡後に初回状態・退避状態・実残高を更新');
+  if(need>free+1e-8&&p.aBond>0){
+   const r=rate('aBond','aCostB'),x=Math.min(p.aBond,(need-free)/(1-r+R*r));
+   sale('aBond','aCostB',x,'aCash','初回／復帰準備：不足分の債券売却');return result('債券売却の受渡後、実受取額で再計算。復帰途中なら状態を維持。');
+  }
+  move('aRetCash','aLev',need,first?'初回：退避中積立現金からレバナス購入':'復帰：退避中積立現金からレバナス購入');
+  move('aCash','aLev',Math.max(0,need-(p.aLev-a.aLev)),first?'初回30%までレバナス購入':'復帰：目標までレバナス購入');
+  move('aCash','aBond',p.aCash,'残額をヘッジ付き7〜10年米国債へ');
+  move('aRetCash','aBond',p.aRetCash,'復帰後の非株式目標分を債券へ');
+  return result('約定・受渡後に初回状態・退避状態・実残高を更新');
  }
- if(a.phase==='late'&&a.aMonthly==='yes'){move('aCash','aBond',p.aCash,'移行調整残額を債券へ');return result('80%以下を確認し移行調整済に変更。既存債券を売って増額しない');}
+ if(a.phase==='late'&&a.aMonthly==='yes'){move('aCash','aBond',p.aCash,'移行調整残額を債券へ');move('aRetCash','aBond',p.aRetCash,'退避解除後の非株式残額を債券へ');return result('80%以下を確認し移行調整済に変更。既存債券を売って増額しない');}
  if(q?.trigger&&p.aLev>0&&a.aGain!=='no'){
   if(a.aGain!=='yes')return hold('利確条件確認','含み益あり・当日未実施の場合のみ50%利確。');
   if(Number.isFinite(a.aCostL)&&a.aCostL>=p.aLev)return hold('含み益条件不一致','評価額・取得原価を確認。');
   sale('aLev','aCostL',p.aLev*.5,'aWait','レバナス50%利確');return result('約定後に利確実施済みへ変更');
  }
  if(Number.isFinite(q?.dev)&&q.dev<=-4&&p.aWait>0){move('aWait','aLev',Math.min(p.aWait,Math.max(0,T*cashTotal()-p.aLev)),'押し目：利確待機現金から買付');return result('目標配分を上限。前回利確価格との比較なし');}
- move('aCash','aBond',p.aCash,'運用待機現金を債券へ');return result('通常保有・既存債券からの増額なし');
+ move('aCash','aBond',p.aCash,'運用待機現金を債券へ');move('aRetCash','aBond',p.aRetCash,'退避解除後の非株式残額を債券へ');return result('通常保有・既存債券からの増額なし');
 }
 function monthlyAmounts(a,z,C){
  const T=phaseTarget(a.phase);
  if(!z||![0,1].includes(z.position)||T===null||!Number.isFinite(C)||C<0)return null;
- if(['aLev','aSP','aBond','aCash','aWait','aUnassigned','aReserve','aNisaCash'].some(k=>!Number.isFinite(a[k])||a[k]<0))return null;
+ if(['aLev','aSP','aBond','aCash','aRetCash','aWait','aUnassigned','aReserve','aNisaCash'].some(k=>!Number.isFinite(a[k])||a[k]<0))return null;
  if(a.heldLev!==String(z.position)||a.heldBond==='pending'||a.aSP>0||a.aLev>0&&a.aProduct!=='late'||a.aBond>0&&a.heldBond!=='bond'||a.phase==='form'&&(a.aAge>=40||a.aNetTotal>=15000)||a.phase==='late'&&a.aMonthly!=='done')return null;
- if(z.position===0)return {lev:0,bond:C};
+ if(z.position===0)return {lev:0,bond:0,cash:C};
  if(a.aFirst!=='no')return null;
- const total=a.aLev+a.aBond+a.aCash+a.aWait,lev=Math.min(C,Math.max(0,T*(total+C)-a.aLev));return {lev,bond:C-lev};
+ const total=a.aLev+a.aBond+a.aCash+a.aRetCash+a.aWait,lev=Math.min(C,Math.max(0,T*(total+C)-a.aLev));return {lev,bond:C-lev,cash:0};
 }
 function validateRows(arr){
  if(!Array.isArray(arr)||arr.length>120||arr.some(r=>!Array.isArray(r)||r.length!==4||typeof r[0]!=='string'||!/^20\d\d-(0[1-9]|1[0-2])$/.test(r[0])||r.slice(1).some(v=>!Number.isFinite(v)||v<0))||new Set(arr.map(r=>r[0])).size!==arr.length)throw Error('CSV');
@@ -90,13 +100,13 @@ function subtractMonths(day,months){
 // v5 browser monitor
 function boot(){
  const $=id=>document.getElementById(id),key='rt3.monitor.input.v11',money=x=>Number.isFinite(x)?x.toLocaleString('ja-JP',{maximumFractionDigits:2})+'万円':'未入力',pct=x=>Number.isFinite(x)?(x>=0?'+':'')+x.toFixed(2)+'%':'不明';
- const text=(id,v)=>$(id).textContent=v;const values=['aLev','aSP','aBond','aCash','aWait','aReserve','aUnassigned','aNisaCash'];const labels=['レバナス（または移行前レバ商品）','旧特定S&P500（移行確認用）','7〜10年ヘッジ付き米国債','運用待機・退避現金','利確待機現金','住宅確保現金（運用外）','未配分証券口座現金','NISA購入予約現金（運用外）'];const colors=['#4d83bf','#287d6e','#98723a','#64748b','#9868aa','#53647c','#85929e','#9b8248'];
+ const text=(id,v)=>$(id).textContent=v;const values=['aLev','aSP','aBond','aCash','aRetCash','aWait','aReserve','aUnassigned','aNisaCash'];const labels=['レバナス（または移行前レバ商品）','旧特定S&P500（移行確認用）','7〜10年ヘッジ付き米国債','債券購入予定・売却受取現金','退避中の積立円現金（復帰専用）','利確待機現金','住宅確保現金（運用外）','未配分証券口座現金','NISA購入予約現金（運用外）'];const colors=['#4d83bf','#287d6e','#98723a','#64748b','#38827e','#9868aa','#53647c','#85929e','#9b8248'];
  const opts=[['?','未確認']];
  function field(id,label,options=null,type='number'){const l=document.createElement('label'),s=document.createElement('span');s.textContent=label;l.append(s);const e=document.createElement(options?'select':'input');e.id=id;e.autocomplete='off';if(options){for(const [v,t] of options){const o=document.createElement('option');o.value=v;o.textContent=t;e.append(o)}}else{e.type=type;if(type==='number'){e.min=0;e.step='any';e.inputMode='decimal';e.placeholder='未入力';}}l.append(e);return l;}
  function add(parent,...args){$(parent).append(field(...args));}
  values.forEach((v,i)=>add('assetFields',v,labels[i]+'（万円）'));
  add('assetFields','phase','運用段階',[...opts,['form','形成期'],['late','保全期（不可逆）']]);
- add('assetFields','heldLev','レバナス実保有状態',[...opts,['1','通常保有・未投資'],['0','全額退避済'],['pending','注文・受渡待ち']]);
+ add('assetFields','heldLev','レバナス実保有状態',[...opts,['1','通常保有・未投資'],['0','全額退避済'],['recovering','復帰途中（現金購入済・債券分未完了）'],['pending','注文・受渡待ち']]);
  add('assetFields','heldBond','債券実保有状態',[...opts,['bond','7〜10年ヘッジ付き米国債'],['cash','円現金'],['none','債券なし'],['pending','注文・受渡待ち']]);
  add('assetFields','aProduct','現在のレバ商品',[...opts,['late','レバナス2倍'],['form','旧トリナス3倍']]);
  add('assetFields','aFirst','新戦略の初回投資',[...opts,['yes','未実行'],['no','実行済']]);
@@ -115,17 +125,17 @@ function boot(){
  function storeMonth(){if(activeMonth)monthlyRecords[activeMonth]=Object.fromEntries(monthIds.map(k=>[k,$(k).value]));}
 
  function save(){if(!$('save').checked)return;try{storeMonth();const v={...storedExtra,...Object.fromEntries(allIds.map(k=>[k,$(k).value]))};localStorage.setItem(key,JSON.stringify({version:1,ruleVersion:5,values:v,localPlanRows:planRows,monthlyRecords,phaseLocked,gainDay,savedAt:new Date().toISOString(),period:$('period').value,range:{from:$('from').value,to:$('to').value}}));text('saved','端末内保存オン。残高は自動時価更新されません。');}catch{text('saved','端末内保存に失敗。');}}
- function restore(){try{const raw=localStorage.getItem(key);if(!raw)return;const d=JSON.parse(raw);if(!d.values)return;storedExtra={...d.values};for(const k of allIds)if(typeof d.values[k]==='string')$(k).value=d.values[k];try{planRows=validateRows(d.localPlanRows||[]);}catch{planRows=[];text('migration','積立計画の形式が不一致。元のCSVを再読込してください。');}monthlyRecords=d.monthlyRecords||{};phaseLocked=d.phaseLocked===true||$('phase').value==='late';if(d.ruleVersion!==5){for(const k of ['heldLev','heldBond','aFirst','aMonthly','aGain'])$(k).value='?';$('aEntry').value='';text('migration','旧版の残高・積立計画は保持しました。旧商品・取得原価・初回・退避状態は新戦略として再確認してください。');}else gainDay=d.gainDay||'';if(d.period)$('period').value=d.period;if(d.range){$('from').value=d.range.from||'';$('to').value=d.range.to||'';}$('save').checked=true;text('saved','保存済み入力を復元。実残高を確認してください。');}catch{text('migration','旧保存情報を復元できませんでした。手入力してください。');}}
+ function restore(){try{const raw=localStorage.getItem(key);if(!raw)return;const d=JSON.parse(raw);if(!d.values)return;storedExtra={...d.values};for(const k of allIds)if(typeof d.values[k]==='string')$(k).value=d.values[k];try{planRows=validateRows(d.localPlanRows||[]);}catch{planRows=[];text('migration','積立計画の形式が不一致。元のCSVを再読込してください。');}monthlyRecords=d.monthlyRecords||{};phaseLocked=d.phaseLocked===true||$('phase').value==='late';if(d.ruleVersion!==5){for(const k of ['heldLev','heldBond','aFirst','aMonthly','aGain'])$(k).value='?';$('aEntry').value='';text('migration','旧版の残高・積立計画は保持しました。旧商品・取得原価・初回・退避状態は新戦略として再確認してください。');}else gainDay=d.gainDay||'';if(!Object.prototype.hasOwnProperty.call(d.values,'aRetCash')){$('aRetCash').value='0';text('migration','保存残高は維持。退避中の積立円現金欄を追加しました。旧運用待機現金に積立分が含まれていれば、重複しないよう手動で振り分けてください。');}if(d.period)$('period').value=d.period;if(d.range){$('from').value=d.range.from||'';$('to').value=d.range.to||'';}$('save').checked=true;text('saved','保存済み入力を復元。実残高を確認してください。');}catch{text('migration','旧保存情報を復元できませんでした。手入力してください。');}}
  function row(parent,name,value,detail=''){const d=document.createElement('div');d.className='row';const l=document.createElement('span');l.textContent=name;d.append(l);if(value!==null){const b=document.createElement('strong');b.textContent=value;d.append(b)}parent.append(d);if(detail){const p=document.createElement('p');p.className='muted';p.textContent=detail;parent.append(p)}}
  function bar(parent,parts){const t=parts.reduce((s,x)=>s+(x[1]||0),0);if(!t)return;const b=document.createElement('div');b.className='bar';for(const [name,v,c] of parts)if(v>0){const s=document.createElement('span');s.style.width=100*v/t+'%';s.style.background=c;s.title=name;s.textContent=v/t>=.1?(100*v/t).toFixed(0)+'%':'';b.append(s)}parent.append(b);}
- function displayAlloc(parent,a){parent.replaceChildren();const ps=values.map((k,i)=>[labels[i],a[k],colors[i]]);bar(parent,ps);for(const [n,v] of ps)row(parent,n,money(v));const total=a.aLev+a.aSP+a.aBond+a.aCash+a.aWait;if(values.every(k=>a[k]!==null)&&total>0){row(parent,'特定レバナス等比率',(100*a.aLev/total).toFixed(1)+'%');if(!a.aLev||['late','form'].includes(a.aProduct))row(parent,'特定実効レバ（概算）',(((a.aProduct==='form'?3:2)*a.aLev+a.aSP)/total).toFixed(2)+'倍');}}
+ function displayAlloc(parent,a){parent.replaceChildren();const ps=values.map((k,i)=>[labels[i],a[k],colors[i]]);bar(parent,ps);for(const [n,v] of ps)row(parent,n,money(v));const total=a.aLev+a.aSP+a.aBond+a.aCash+a.aRetCash+a.aWait;if(values.every(k=>a[k]!==null)&&total>0){row(parent,'特定レバナス等比率',(100*a.aLev/total).toFixed(1)+'%');if(!a.aLev||['late','form'].includes(a.aProduct))row(parent,'特定実効レバ（概算）',(((a.aProduct==='form'?3:2)*a.aLev+a.aSP)/total).toFixed(2)+'倍');}}
  function houseShort(a){if(!a.aHouseDate||a.aHouseNeed===null||a.aReserve===null)return 0;const due=subtractMonths(a.aHouseDate,6);return new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'})>=due?Math.max(0,a.aHouseNeed-a.aReserve):0;}
  function renderMonthly(a){const d=$('monthResult');d.replaceChildren();text('planStatus',planRows.length?'積立計画 '+planRows.length+'か月分':'積立計画未設定');const p=planRows.find(x=>x[0]===activeMonth);if(!p){row(d,'積立計画を読み込んでください',null);return;}
  const [,reference,tsum,growth]=p;row(d,activeMonth+' 予定入金',money(reference));row(d,'つみたてNISA予定',money(tsum));row(d,'成長枠予定（予約現金から）',money(growth));
  if(growth>0&&$('mGrowth').value==='open'){if(a.aNisaCash===null)row(d,'予約現金を確認',null);else row(d,'成長枠S&P500購入概算',money(Math.min(growth,a.aNisaCash)),a.aNisaCash<growth?'予約資金不足。特定口座から自動売却しない。':'購入済み記録を確認。');}
  if($('mStatus').value!=='open'){row(d,'振分状態を確認／実施済なら重複購入なし',null);return;}const inc=num('mIncome'),paid=num('mTsumPaid'),carry=num('mCarry');if(inc===null||paid===null||carry===null||paid>inc||paid>tsum||a.aUnassigned===null||carry>a.aUnassigned){row(d,'月間入金・購入済額・繰越を確認',null);return;}
  const buy=Math.min(inc-paid,tsum-paid),C=inc-paid-buy+carry;row(d,'つみたてNISA S&P500 残額',money(buy));row(d,'特定口座振分対象（繰越込み）',money(C));
- const r=ready&&activeMonth===japanMonth()&&!houseShort(a)?monthlyAmounts(a,latest,C):null;if(!r){row(d,'特定口座の注文は保留',null,'最新市場、対象月、保有・移行・受渡状態を確認。');return;}row(d,'レバナス新規積立',money(r.lev));row(d,'ヘッジ付き7〜10年米国債',money(r.bond));}
+ const r=ready&&activeMonth===japanMonth()&&!houseShort(a)?monthlyAmounts(a,latest,C):null;if(!r){row(d,'特定口座の注文は保留',null,'最新市場、対象月、保有・移行・受渡状態を確認。');return;}row(d,'レバナス新規積立',money(r.lev));row(d,'ヘッジ付き7〜10年米国債',money(r.bond));if(r.cash>0)row(d,'退避中の新規積立：円現金待機',money(r.cash),'入金後は退避中の積立円現金欄に記録。復帰までは債券を購入しない。');}
  function render(){const a=amounts();displayAlloc($('actual'),a);const ideal=$('ideal');ideal.replaceChildren();for(const [label,p] of [['初回',30],['形成期目標',100],['保全期目標',80]]){row(ideal,label,p+'% / '+(100-p)+'%');bar(ideal,[['レバナス',p,colors[0]],['債券',100-p,colors[2]]]);}
  const tiles=$('tiles');tiles.replaceChildren();const z=latest,q=model?.ql.at(-1);if(z){for(const [n,v,note] of [['SPX 200DMA',pct(z.dev),'SELL '+z.count+'営業日'],['FF金利',Number.isFinite(+z.ff?.[1])?(+z.ff[1]).toFixed(2)+'%':'不明','3%超が通常退避条件'],['NDX 200DMA',pct(z.nd?.dev),'−2.5 / ＋2.5'],['NDX 15日ボラ',Number.isFinite(z.nd?.v)?z.nd.v.toFixed(2)+'%':'不明','30/25・60/55'],['QLD 50DMA',pct(q?.dev),q?.trigger?'新規利確':'＋10 / −4']]){const t=document.createElement('div');t.className='tile';const k=document.createElement('small');k.textContent=n;const v1=document.createElement('div');v1.className='num';v1.textContent=v;const s=document.createElement('small');s.textContent=note;t.append(k,v1,s);tiles.append(t);}text('reason',(z.position===null?'市場状態不明：':ready?'市場判定：':'参考（注文不可）：')+([z.off?'通常DMA退避':null,z.vol?'ボラ全額退避':null,z.em?'緊急全額退避':null].filter(Boolean).join('・')||(z.position===1?'通常保有':'確認中')));}
  const d=$('orders'),project=$('project');d.replaceChildren();project.replaceChildren();
