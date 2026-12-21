@@ -11,8 +11,24 @@ for key,ticker in [('SPX','^GSPC'),('NDX','^NDX'),('QLD','QLD')]:
     if len(x)<200: raise RuntimeError(key+' insufficient data')
     market[key]=[[str(d.date()),float(v)] for d,v in x.items()]
 url='https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF&cosd=1990-01-01'
-with urllib.request.urlopen(url,timeout=60) as r: f=pd.read_csv(io.BytesIO(r.read()))
-f.iloc[:,1]=pd.to_numeric(f.iloc[:,1],errors='coerce');f=f.dropna();market['DFF']=[[str(d),float(v)] for d,v in f.itertuples(index=False,name=None)]
+try:
+    with urllib.request.urlopen(url,timeout=20) as r: f=pd.read_csv(io.BytesIO(r.read()))
+    f.iloc[:,1]=pd.to_numeric(f.iloc[:,1],errors='coerce');f=f.dropna()
+    market['DFF']=[[str(d),float(v)] for d,v in f.itertuples(index=False,name=None)]
+    if len(market['DFF'])<200: raise ValueError('DFF')
+except Exception:
+    old = json.loads(Path('market.json').read_text())
+    ff = dict((old.get('market') or old)['DFF'])
+    try:
+        with urllib.request.urlopen('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/90.json',timeout=20) as response:
+            latest = json.load(response)['refRates']
+        for obs in sorted(latest,key=lambda o:o['effectiveDate']):
+            if obs['type']=='EFFR' and obs['effectiveDate']>max(ff):
+                ff[obs['effectiveDate']]=float(obs['percentRate'])
+        print('Using NY Fed effective rates after cached DFF history')
+    except Exception:
+        print('::warning::Using cached DFF; date checks remain active')
+    market['DFF']=sorted(ff.items())
 if len(market['DFF'])<200: raise RuntimeError('DFF insufficient data')
 # Same proxy as v5r3. Do not block equity exits if the bond feed is unavailable.
 def bond_index(ief, ff, jp, sessions):
@@ -29,8 +45,12 @@ def bond_index(ief, ff, jp, sessions):
 
 try:
     symbol = 'IRSTCI01JPM156N'
-    with urllib.request.urlopen('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+symbol,timeout=45) as resp:
-        jp = pd.read_csv(resp,index_col=0).iloc[:,0]
+    try:
+        with urllib.request.urlopen('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+symbol,timeout=20) as resp:
+            jp = pd.read_csv(resp,index_col=0)[symbol]
+    except Exception:
+        print('::warning::Using dated IRSTCI01JPM156N backup')
+        jp = pd.read_csv('jp-fallback.csv',index_col=0)[symbol]
     jp = pd.to_numeric(jp,errors='coerce')
     ief = yf.download('IEF',start='2024-01-01',auto_adjust=False,progress=False,threads=False)['Adj Close']
     if isinstance(ief,pd.DataFrame): ief=ief.iloc[:,0]
