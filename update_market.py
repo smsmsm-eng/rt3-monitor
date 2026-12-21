@@ -14,5 +14,44 @@ url='https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF&cosd=1990-01-01'
 with urllib.request.urlopen(url,timeout=60) as r: f=pd.read_csv(io.BytesIO(r.read()))
 f.iloc[:,1]=pd.to_numeric(f.iloc[:,1],errors='coerce');f=f.dropna();market['DFF']=[[str(d),float(v)] for d,v in f.itertuples(index=False,name=None)]
 if len(market['DFF'])<200: raise RuntimeError('DFF insufficient data')
+# Same proxy as v5r3. Do not block equity exits if the bond feed is unavailable.
+def bond_index(ief, ff, jp, sessions):
+    dates = pd.DatetimeIndex(sessions)
+    def aligned(series, lag, tolerance):
+        s = series.dropna().sort_index().copy()
+        s.index = pd.to_datetime(s.index) + pd.Timedelta(days=lag)
+        return s.reindex(dates, method='ffill', tolerance=pd.Timedelta(days=tolerance))
+    carry = (aligned(ff, 1, 5) - aligned(jp, 60, 120)).shift(1) / 100
+    ret = ief.reindex(dates).pct_change(fill_method=None) - (carry + .0041) / 252
+    # Leave a gap after a missing observation. UI requires 200 consecutive sessions.
+    levels = 100 * (1 + ret).cumprod()
+    return [[str(day.date()),float(x)] for day,x in levels.dropna().items()]
+
+try:
+    symbol = 'IRSTCI01JPM156N'
+    with urllib.request.urlopen('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+symbol,timeout=45) as resp:
+        jp = pd.read_csv(resp,index_col=0).iloc[:,0]
+    jp = pd.to_numeric(jp,errors='coerce')
+    ief = yf.download('IEF',start='2024-01-01',auto_adjust=False,progress=False,threads=False)['Adj Close']
+    if isinstance(ief,pd.DataFrame): ief=ief.iloc[:,0]
+    dates = [d for d,_ in market['SPX'] if d >= '2024-01-01']
+    market['BOND'] = bond_index(ief,pd.Series(dict(market['DFF'])),jp,dates)
+    if not market['BOND'] or market['BOND'][-1][0]!=dates[-1]:
+        print('::warning::Incomplete hedged bond data')
+except Exception as exc:
+    print('::warning::Bond feed unavailable',type(exc).__name__)
+# Freeze already published daily observations, including on temporary feed failures.
+if Path('market.json').exists():
+    old = json.loads(Path('market.json').read_text())
+    previous = (old.get('market') or old).get('BOND',[])
+    fresh = dict(market.get('BOND', []))
+    prior = dict(previous)
+    common = prior.keys() & fresh.keys()
+    if common:
+        anchor = max(common)
+        factor = prior[anchor] / fresh[anchor]
+        fresh = {d: v * factor for d, v in fresh.items()}
+    market['BOND'] = sorted({**fresh, **prior}.items())
 Path('market.json.tmp').write_text(json.dumps(market,separators=(',',':'),allow_nan=False))
 Path('market.json.tmp').replace('market.json')
+
