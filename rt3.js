@@ -31,10 +31,11 @@ function bindRetreat(h,sp,data){
 }
 function bondText(z){
  if(!z)return '';
- const r=z.retreat,b=r?r.quote:z.bondNow;
- const head=r?r.date+' 退避開始 ／ '+(r.legacy?'改訂前の退避・2016維持':r.dest==='pending'?'判定保留・売却代金は円で待機':(r.dest==='cash'?'円現金':'2016')+'（全解除まで固定）'):'次回退避の参考値（未確定）';
- if(r?.legacy)return head+'（次回退避から200DMA適用）';
- return head+' ｜ '+(b?'ヘッジ後米国債指数 '+b.p.toFixed(3)+' ／ 200DMA '+b.ma.toFixed(3)+' ／ '+((b.p/b.ma-1)*100).toFixed(2)+'%':'債券データ不足');
+ const r=z.retreat,b=z.bondNow;
+ const info=q=>'指数 '+q.p.toFixed(3)+' ／ 200DMA '+q.ma.toFixed(3)+' ／ '+((q.p/q.ma-1)*100).toFixed(2)+'%';
+ const today='今日退避する場合（'+z.d+' 米国終値・参考） '+(b?(b.p>=b.ma?'2016（米国債）':'円現金')+' ｜ '+info(b):'データ不足・判定保留');
+ const fixed=!r?(z.position===1?'退避なし':'判定保留'):r.date+' 開始 ／ '+(r.legacy?'改訂前の退避・2016維持':r.dest==='pending'?'判定保留・売却代金は円で待機':(r.dest==='cash'?'円現金':'2016（米国債）')+'・全解除まで固定 ｜ '+info(r.quote));
+ return '現在の確定退避先　'+fixed+'\n'+today;
 }
 function calculate(m){
  const sp=rows(m.SPX,200),nd=rows(m.NDX,200,true),ql=rows(m.QLD,50),nm=new Map(nd.map(x=>[x.d,x]));
@@ -267,6 +268,7 @@ function boot(){
  $('cashDetails').open=$('cashDetails').open||!!(x.profit||x.bondCash);
 
  displayAlloc($('actual'),parts(x.lev,x.bond,x.cash));const tiles=$('tiles');tiles.replaceChildren();
+ $('bondDecision').style.whiteSpace='pre-line';
  text('bondDecision',(ready?'':'参考・注文保留 ')+bondText(z));
  if(z){for(const [n,v,note] of [['SPX 200DMA',pct(z.dev),'SELL '+z.count+'営業日'],['FF金利',Number.isFinite(+z.ff?.[1])?(+z.ff[1]).toFixed(2)+'%':'不明','3%超'],['NDX 200DMA',pct(z.nd?.dev),'−2.5 / ＋2.5'],['NDX 15日ボラ',Number.isFinite(z.nd?.v)?z.nd.v.toFixed(2)+'%':'不明','30/25・60/55'],['QLD 50DMA',pct(q?.dev),q?.trigger?'新規利確':'＋10 / −4']]){const t=document.createElement('div');t.className='tile';const k=document.createElement('small');k.textContent=n;const v1=document.createElement('div');v1.className='num';v1.textContent=v;const s=document.createElement('small');s.textContent=note;t.append(k,v1,s);tiles.append(t);}
  text('reason',(ready?'市場判定：':'参考（注文不可）：')+([z.off?'通常DMA退避':null,z.vol?'ボラ全額退避':null,z.em?'緊急全額退避':null].filter(Boolean).join('・')||(z.position===1?'通常保有':'確認中')));}
@@ -277,17 +279,29 @@ function boot(){
  }
  const state=z=>!z||z.position===null?'':z.off?'dma':z.em?'em':z.vol?'vol':z.count?'warn':'';
  const style={dma:['#ed6169','DMA全額退避'],em:['#b18af4','緊急全額退避'],vol:['#f39a45','ボラ全額退避'],warn:['#e9c84f','SELL継続']};
- function chart(title,data,k,refs,hmap){const div=document.createElement('div');div.className='chart';const h=document.createElement('h3');h.textContent=title;div.append(h);let a=data.filter(x=>Number.isFinite(x[k]));const period=$('period').value;if(period!=='all')a=a.slice(-Number(period||63));if(!a.length){div.append('指定期間のデータなし');return div;}
+ function chart(title,data,k,refs,hmap){const div=document.createElement('div');div.className='chart';const h=document.createElement('h3');h.textContent=title;div.append(h);const bond=k==='bondDev';let a=bond?data:data.filter(x=>Number.isFinite(x[k]));const period=$('period').value;if(period!=='all')a=a.slice(-Number(period||63));if(!a.some(t=>Number.isFinite(t[k]))){div.append('指定期間のデータなし');return div;}
  const end=a.at(-1),v=document.createElement('div');v.className='num';v.textContent=pct(end[k])+'　'+end.d;div.append(v);const read=document.createElement('p');read.className='readout muted';read.textContent='左右になぞって日付・値を確認';div.append(read);
- const W=360,H=190,L=40,R=350,T=12,B=158,all=[...a.map(x=>x[k]),...refs],min=Math.min(...all),max=Math.max(...all),pad=Math.max(.5,(max-min)*.1),lo=min-pad,hi=max+pad,x=i=>L+(R-L)*i/Math.max(1,a.length-1),y=v=>T+(hi-v)/(hi-lo)*(B-T);
+ const W=360,H=190,L=40,R=350,T=12,B=158,all=[...a.map(x=>x[k]).filter(Number.isFinite),...refs],min=Math.min(...all),max=Math.max(...all),pad=Math.max(.5,(max-min)*.1),lo=min-pad,hi=max+pad,x=i=>L+(R-L)*i/Math.max(1,a.length-1),y=v=>T+(hi-v)/(hi-lo)*(B-T);
  let s='<svg viewBox="0 0 360 190" role="img" aria-label="指標推移">';
  for(let i=0;i<5;i++){const val=lo+(hi-lo)*i/4;s+='<line x1="'+L+'" x2="'+R+'" y1="'+y(val)+'" y2="'+y(val)+'" stroke="#53677a" opacity=".4"/><text x="36" y="'+(y(val)+3)+'" fill="#a9bed0" font-size="10" text-anchor="end">'+val.toFixed(1)+'</text>';}
+ if(bond){
+ for(const [top,bottom,color] of [[T,y(0),'#36ce91'],[y(0),B,'#ff626e']])
+ s+='<rect x="'+L+'" y="'+top+'" width="'+(R-L)+'" height="'+(bottom-top)+'" fill="'+color+'" opacity=".19"/>';
+ }else{
  let runs=[];for(let i=0;i<a.length;i++){const z=hmap.get(a[i].d),st=state(z);if(!st)continue;const l=i?(x(i-1)+x(i))/2:L,r=i<a.length-1?(x(i)+x(i+1))/2:R,p=runs.at(-1);if(p&&p.st===st&&Math.abs(p.r-l)<.01)p.r=r;else runs.push({st,l,r});}for(const r of runs)s+='<rect x="'+r.l+'" y="'+T+'" width="'+Math.max(.3,r.r-r.l)+'" height="'+(B-T)+'" fill="'+style[r.st][0]+'" opacity=".22"/>';
+ }
  for(const ref of refs)s+='<line x1="'+L+'" x2="'+R+'" y1="'+y(ref)+'" y2="'+y(ref)+'" stroke="#e8bd78" stroke-dasharray="4 4"/>';
+ if(bond){
+ let path='',pen=false;
+ a.forEach((row,i)=>{if(!Number.isFinite(row[k])){pen=false;return}
+ path+=(pen?'L':'M')+x(i).toFixed(2)+' '+y(row[k]).toFixed(2)+'h0';pen=true});
+ s+='<path d="'+path+'" stroke="#a6d5ff" stroke-width="2" stroke-linecap="round" fill="none"/>';
+ }else{
  const stride=Math.max(1,Math.floor(a.length/1000)),indices=[];for(let i=0;i<a.length;i+=stride)indices.push(i);if(indices.at(-1)!==a.length-1)indices.push(a.length-1);s+='<polyline points="'+indices.map(i=>x(i).toFixed(2)+','+y(a[i][k]).toFixed(2)).join(' ')+'" fill="none" stroke="#83baff" stroke-width="2"/>';
- for(let i=1;i<a.length;i++){const z=hmap.get(a[i].d),prev=hmap.get(a[i-1].d);if(z?.position===0&&prev?.position===1){const c=style[state(z)]?.[0]||'#ed6169';s+='<path d="M '+(x(i)-3)+' '+T+' L '+(x(i)+3)+' '+T+' L '+x(i)+' '+(T+6)+' Z" fill="'+c+'" />';}}
- s+='<text x="'+L+'" y="176" fill="#a9bed0" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="176" fill="#a9bed0" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+B+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);read.textContent=a[i].d+'　'+pct(a[i][k]);}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of Object.values(style)){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent='閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
- function draw(){const d=$('charts');d.replaceChildren();if(!model)return;const hmap=new Map(model.h.map(z=>[z.d,z]));for(const a of [['SPX 200DMA乖離率',model.sp,'dev',[-5,2.5]],['NDX 15日実現ボラ',model.nd,'v',[25,30,55,60]],['NDX 200DMA乖離率',model.nd,'dev',[-2.5,2.5]],['QLD 50DMA乖離率',model.ql,'dev',[-4,10]],['FF実効金利',model.h.filter(z=>z.ff).map(z=>({d:z.d,val:+z.ff[1]})),'val',[3]]])d.append(chart(...a,hmap));}
+ }
+ for(let i=bond?0:1;i<a.length;i++){const z=hmap.get(a[i].d),prev=hmap.get(a[i-1]?.d);if(bond?z?.retreat?.date===a[i].d:z?.position===0&&prev?.position===1){const c=bond?'#ffe08b':style[state(z)]?.[0]||'#ed6169';s+='<path d="M '+(x(i)-3)+' '+T+' L '+(x(i)+3)+' '+T+' L '+x(i)+' '+(T+6)+' Z" fill="'+c+'" />';}}
+ s+='<text x="'+L+'" y="176" fill="#a9bed0" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="176" fill="#a9bed0" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+B+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);read.textContent=a[i].d+'　'+pct(a[i][k])+(bond&&Number.isFinite(a[i][k])?(a[i][k]>=0?' ／ 2016':' ／ 円現金'):'');}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of (bond?[['#36ce91','0%以上 2016'],['#ff626e','0%未満 円現金']]:Object.values(style))){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent=bond?'▼ 退避開始　色は各日の参考判定。退避先は開始時に固定。2026/12/21より前は2016固定。':'閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
+ function draw(){const d=$('charts');d.replaceChildren();if(!model)return;const hmap=new Map(model.h.map(z=>[z.d,z]));for(const a of [['SPX 200DMA乖離率',model.sp,'dev',[-5,2.5]],['NDX 15日実現ボラ',model.nd,'v',[25,30,55,60]],['NDX 200DMA乖離率',model.nd,'dev',[-2.5,2.5]],['QLD 50DMA乖離率',model.ql,'dev',[-4,10]],['米国債7〜10年（円ヘッジ後）200DMA乖離率',model.h.map(z=>({d:z.d,bondDev:z.bondNow?(z.bondNow.p/z.bondNow.ma-1)*100:null})),'bondDev',[0]],['FF実効金利',model.h.filter(z=>z.ff).map(z=>({d:z.d,val:+z.ff[1]})),'val',[3]]])d.append(chart(...a,hmap));}
  function expected(){const x=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const d=new Date(x.year+'-'+x.month+'-'+x.day+'T12:00:00Z');if(+x.hour*60+(+x.minute)<975)d.setUTCDate(d.getUTCDate()-1);while([0,6].includes(d.getUTCDay()))d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);}
  async function refresh(){if(refreshing)return;refreshing=true;$('refresh').disabled=true;ready=false;text('fresh','市場データを確認中');render();let timer;
  try{cutoff=expected();const c=new AbortController();timer=setTimeout(()=>c.abort(),15000);const get=async u=>{const url=new URL(u,location.href);url.searchParams.set('v',Date.now());const res=await fetch(url,{cache:'no-store',credentials:'omit',signal:c.signal});if(!res.ok)throw Error('HTTP');const j=await res.json(),m=j.market||j;const obj={BOND:Array.isArray(m.BOND)?m.BOND:[]};for(const k of ['SPX','NDX','QLD','DFF']){if(!Array.isArray(m[k]))throw Error(k);obj[k]=m[k].filter(x=>x[0]<=cutoff);}const mdl=calculate(obj),z=mdl.h.at(-1),q=mdl.ql.at(-1);if(!z||!q)throw Error('missing data');const age=(Date.parse(z.d)-Date.parse(z.ff?.[0]||''))/86400000;return {mdl,z,ok:z.d===cutoff&&z.nd?.d===z.d&&q.d===z.d&&Number.isFinite(q.dev)&&z.position!==null&&age>=0&&age<=5};};const results=(await Promise.allSettled([get('market.json'),get('https://raw.githubusercontent.com/smsmsm-eng/rt3-monitor/main/market.json')])).filter(r=>r.status==='fulfilled').map(r=>r.value).sort((a,b)=>b.z.d.localeCompare(a.z.d)||Number(b.ok)-Number(a.ok));if(!results.length)throw Error('no data');model=results[0].mdl;latest=results[0].z;ready=results[0].ok;if(gainDay!==latest.d)$('gain').value='?';text('fresh','米国終値 '+latest.d+' ／ DFF観測日 '+(latest.ff?.[0]||'不明')+(ready?' ／ 日付整合':' ／ 最新平日候補 '+cutoff+' と不一致等（休場日含む・注文保留）'));draw();}catch{text('fresh','市場データを取得できません。注文保留。');}finally{clearTimeout(timer);refreshing=false;$('refresh').disabled=false;render();}}
@@ -300,4 +314,3 @@ function boot(){
  if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 boot();
-
