@@ -44,7 +44,7 @@ function calculate(m){
  let armed=true;for(const q of ql){q.trigger=false;if(q.dev===null)continue;if(armed&&q.dev>=10){q.trigger=true;armed=false;}else if(q.dev<10)armed=true;}
  bindRetreat(h,sp,m.BOND);return {sp,nd,ql,h};
 }
-function phaseTarget(p){return p==='form'?1:p==='late'?.8:null;}
+function phaseTarget(p){return p==='form'?1:p==='late'?.5:null;}
 function amountPlan(a,z,q,houseShort=0){
  const p={...a},lines=[],tax={sum:0,unknown:false},T=phaseTarget(a.phase);
  const say=(name,amount=null,detail='')=>lines.push({name,amount,detail});
@@ -70,7 +70,7 @@ function amountPlan(a,z,q,houseShort=0){
    }
  }
  if(houseShort>0)return hold('住宅資金の確保優先','不足 '+houseShort.toFixed(2)+'万円。必要額を確保し実残高を更新。');
- if(a.phase==='form'&&(a.aAge>=40||a.aNetTotal>=15000))return hold('保全期への不可逆移行','運用段階を保全期に変更し一度限りの配分調整を確認。');
+ if(a.phase==='form'&&a.aNetTotal>=20000)return hold('保全期への不可逆移行','税引後2億円到達。設定で保全期に変更し一度限りの配分調整を確認。');
  if(!['yes','no'].includes(a.aFirst))return hold('初回投資状態確認','新戦略で初回投資を実行したか選択。');
  if(a.aFirst==='yes'&&a.aLev>0)return hold('初回状態不一致','既にレバナスを保有中。初回状態を確認。');
  if(a.aFirst==='yes'){if(!Number.isFinite(a.aEntry)||a.aEntry>a.aUnassigned)return hold('初回資金確認','未配分現金から使用する額を入力。使わない場合0。');move('aUnassigned','aCash',a.aEntry,'初回に指定した運用資金を合流');}
@@ -78,7 +78,7 @@ function amountPlan(a,z,q,houseShort=0){
  if(a.phase==='late'&&!['yes','done'].includes(a.aMonthly))return hold('保全期移行確認','移行調整の未実施／実施済を確認。');
  if(a.phase==='late'&&a.aMonthly==='yes'&&p.aLev>T*cashTotal()+1e-8){
   const x=(p.aLev-T*cashTotal())/(1-T*rate('aLev','aCostL'));
-  sale('aLev','aCostL',x,'aCash','保全期移行：80%超過分の売却');return result('一方向の移行調整・買付余力反映後に2016へ');
+  sale('aLev','aCostL',x,'aCash','保全期移行：50%超過分の売却');return result('一方向の移行調整・買付余力反映後に2016へ');
  }
  if(a.aFirst==='yes'||['0','recovering'].includes(a.heldLev)){
   const first=a.aFirst==='yes',R=first?.3:T,need=Math.max(0,R*cashTotal()-p.aLev);
@@ -94,7 +94,7 @@ function amountPlan(a,z,q,houseShort=0){
   move('aRetCash','aBond',p.aRetCash,'復帰後の非株式目標分を債券へ');
   return result('約定・残高反映後に初回状態・退避状態・実残高を更新');
  }
- if(a.phase==='late'&&a.aMonthly==='yes'){move('aCash','aBond',p.aCash,'移行調整残額を債券へ');move('aRetCash','aBond',p.aRetCash,'退避解除後の非株式残額を債券へ');return result('80%以下を確認し移行調整済に変更。既存債券を売って増額しない');}
+ if(a.phase==='late'&&a.aMonthly==='yes'){move('aCash','aBond',p.aCash,'移行調整残額を債券へ');move('aRetCash','aBond',p.aRetCash,'退避解除後の非株式残額を債券へ');return result('50%以下を確認し移行調整済に変更。既存債券を売って増額しない');}
  if(q?.trigger&&p.aLev>0&&a.aGain!=='no'){
   if(a.aGain!=='yes')return hold('利確条件確認','含み益あり・当日未実施の場合のみ50%利確。');
   if(Number.isFinite(a.aCostL)&&a.aCostL>=p.aLev)return hold('含み益条件不一致','評価額・取得原価を確認。');
@@ -107,7 +107,7 @@ function monthlyAmounts(a,z,C){
  const T=phaseTarget(a.phase);
  if(!z||![0,1].includes(z.position)||T===null||!Number.isFinite(C)||C<0)return null;
  if(['aLev','aSP','aBond','aCash','aRetCash','aWait','aUnassigned','aReserve','aNisaCash'].some(k=>!Number.isFinite(a[k])||a[k]<0))return null;
- if(a.heldLev!==String(z.position)||a.heldBond==='pending'||a.aSP>0||a.aLev>0&&a.aProduct!=='late'||a.aBond>0&&a.heldBond!=='bond'||a.phase==='form'&&(a.aAge>=40||a.aNetTotal>=15000)||a.phase==='late'&&a.aMonthly!=='done')return null;
+ if(a.heldLev!==String(z.position)||a.heldBond==='pending'||a.aSP>0||a.aLev>0&&a.aProduct!=='late'||a.aBond>0&&a.heldBond!=='bond'||a.phase==='form'&&a.aNetTotal>=20000||a.phase==='late'&&a.aMonthly!=='done')return null;
  if(z.position===0)return {lev:0,bond:0,cash:C};
  if(a.aFirst!=='no')return null;
  const total=a.aLev+a.aBond+a.aCash+a.aRetCash+a.aWait,lev=Math.min(C,Math.max(0,T*(total+C)-a.aLev));return {lev,bond:C-lev,cash:0};
@@ -187,7 +187,7 @@ function allocationTarget(x,z){
  const t=x.trade==='first'?.3:phaseTarget(x.phase);
  if(!Number.isFinite(t)||!['first','normal','retreated','recovering','pending'].includes(x.trade))return null;
  const cash=x.profit,lev=Math.min(t*total,total-cash);
- return {lev,bond:Math.max(0,total-lev-cash),cash,note:(x.trade==='first'?'初回30%':x.phase==='late'?'保全期80%':'形成期100%')+'目標。利確現金は押し目専用として残す。通常時は既存資産を強制リバランスしない。'};
+ return {lev,bond:Math.max(0,total-lev-cash),cash,note:(x.trade==='first'?'初回30%':x.phase==='late'?'保全期50%':'形成期100%')+'目標。利確現金は押し目専用として残す。通常時は既存資産を強制リバランスしない。'};
 }
 
 
@@ -197,7 +197,7 @@ function conciseStatus(status){
  if(status.startsWith('円現金分を先に復帰'))return '復帰：現金から購入';
  if(status.startsWith('2016売却後'))return '復帰：2016売却';
  if(status.startsWith('約定・残高反映後'))return '購入';
- if(status.startsWith('80%以下を確認'))return '保全期移行';
+ if(status.startsWith('50%以下を確認'))return '保全期移行';
  if(status.startsWith('一方向の移行調整'))return '保全期移行：売却';
  if(status.startsWith('約定後に利確実施済み'))return '利確';
  if(status.startsWith('目標配分を上限'))return '押し目買い';
@@ -237,8 +237,8 @@ function displayLines(lines,blocked){
 function boot(){
  const $=id=>document.getElementById(id),key='rt3.monitor.daily.v1',oldKey='rt3.monitor.input.v11',money=x=>Number.isFinite(x)?x.toLocaleString('ja-JP',{maximumFractionDigits:2})+'万円':'未入力',pct=x=>Number.isFinite(x)?(x>=0?'+':'')+x.toFixed(2)+'%':'不明';
  const text=(id,v)=>$(id).textContent=v;
- const ids=['lev','bond','cash','profit','bondCash','trade','phase','legacyOK','trim','gain','costL','costB','houseHold'];
- const numbers=['lev','bond','cash','profit','bondCash','costL','costB'];const checks=['legacyOK','houseHold'];
+ const ids=['net','lev','bond','cash','profit','bondCash','trade','phase','legacyOK','trim','gain','costL','costB','houseHold'];
+ const numbers=['net','lev','bond','cash','profit','bondCash','costL','costB'];const checks=['legacyOK','houseHold'];
  let model=null,ready=false,latest=null,cutoff='',phaseLocked=false,gainDay='',refreshing=false;
  function num(k){const v=$(k).value.trim();return v!==''&&Number.isFinite(+v)&&+v>=0?+v:null}
  function amounts(){const x={};for(const k of ids)x[k]=numbers.includes(k)?num(k):checks.includes(k)?$(k).checked:$(k).value;if(gainDay!==latest?.d)x.gain='?';return x;}
@@ -262,6 +262,7 @@ function boot(){
  const parts=(l,b,c)=>[['auレバナス',l,'#4d83bf'],['2016（米国債）',b,'#98723a'],['運用現金',c,'#64748b']];
  function render(){const x=amounts(),z=latest,q=model?.ql.at(-1);
  $('gainBox').hidden=!(ready&&z?.position===1&&q?.trigger&&x.lev>0&&x.trade==='normal');
+ text('phaseNotice',x.phase==='late'?'保全期｜レバナス50%・2016 50%目標。形成期には戻りません。':x.net>=20000?'税引後2億円に到達。設定で保全期を選び、移行調整の状況を確認してください。退避中は退避を優先。':'税引後総金融資産が一度でも2億円に達したら、設定で保全期に変更してください。');
  $('trimBox').hidden=x.phase!=='late';$('phase').disabled=phaseLocked;
  $('cashDetails').open=$('cashDetails').open||!!(x.profit||x.bondCash);
 
