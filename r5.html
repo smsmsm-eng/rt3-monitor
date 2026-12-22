@@ -23,7 +23,7 @@
 <p>初回30%／形成期100%／保全期50%目標。残りは2016。保全期の通常保有中は60%超で50%へ調整。年齢条件なし。税引後総金融資産2億円到達で不可逆的に保全期へ移行、超過分のみ一度調整。NISA売却なし。</p>
 <h3>退避・復帰</h3><p>SPX200DMA −5%以下SELL・＋2.5%以上BUY。SELL継続10米営業日以上かつFF実効金利3%超で全額退避、SPX＋2.5%以上で解除。</p>
 <p>NDX200DMA −2.5%未満かつ15日年率ボラ30%超で全額退避、ボラ25%未満またはNDX＋2.5%以上で解除。緊急ボラ60%超で退避、55%未満で解除。すべて解除後に目標まで一括復帰。</p>
-<p>退避開始時の円ヘッジ後米国債指数が200日平均以上なら2016、未満なら既存の対象債券も売却し円現金へ。全解除まで固定。退避中の積立は円現金。復帰は円現金を優先し、不足分のみ2016売却。利確現金は復帰資金に流用しない。</p>
+<p>改訂前の退避も含め、退避開始時の円ヘッジ後米国債指数が200日平均以上なら2016、未満なら既存の対象債券も売却し円現金へ。全解除まで固定。退避中の積立は円現金。復帰は円現金を優先し、不足分のみ2016売却。利確現金は復帰資金に流用しない。</p>
 <h3>利確・押し目</h3><p>QLD（ドル建て分配調整済）50DMA＋10%以上への新規到達かつ含み益ありでauレバナス保有口数50%利確。＋10%未満で再武装。−4%以下で利確現金から目標上限まで購入。</p>
 <h3>保全期の配分とリバランス</h3>
 <p>税引後総金融資産が初めて2億円に達したら、設定で保全期を選びます。年齢条件はなく、以後は形成期に戻りません。目標は特定口座の運用資金のうち、auレバナス50%・2016（米国債）50%です。NISAは対象外です。</p>
@@ -59,8 +59,7 @@ function bindRetreat(h,sp,data){
   z.bondNow=ma?{date:z.d,p,ma}:null;
   if(z.position===1)lock=null;
   if(z.position===0&&!lock){
-   const legacy=z.d<'2026-12-21';
-   lock={date:z.d,legacy,quote:z.bondNow,dest:legacy?'bond':!ma?'pending':p>=ma?'bond':'cash'};
+   lock={date:z.d,quote:z.bondNow,dest:!ma?'pending':p>=ma?'bond':'cash'};
   }
   z.retreat=lock;
  }
@@ -70,7 +69,7 @@ function bondText(z){
  const r=z.retreat,b=z.bondNow;
  const info=q=>'指数 '+q.p.toFixed(3)+' ／ 200DMA '+q.ma.toFixed(3)+' ／ '+((q.p/q.ma-1)*100).toFixed(2)+'%';
  const today='今日退避する場合（'+z.d+' 米国終値・参考） '+(b?(b.p>=b.ma?'2016（米国債）':'円現金')+' ｜ '+info(b):'データ不足・判定保留');
- const fixed=!r?(z.position===1?'退避なし':'判定保留'):r.date+' 開始 ／ '+(r.legacy?'改訂前の退避・2016維持':r.dest==='pending'?'判定保留・売却代金は円で待機':(r.dest==='cash'?'円現金':'2016（米国債）')+'・全解除まで固定 ｜ '+info(r.quote));
+ const fixed=!r?(z.position===1?'退避なし':'判定保留'):r.date+' 開始 ／ '+(r.dest==='pending'?'判定保留・売却代金は円で待機':(r.dest==='cash'?'円現金':'2016（米国債）')+'・全解除まで固定 ｜ '+info(r.quote));
  return '現在の確定退避先　'+fixed+'\n'+today;
 }
 function calculate(m){
@@ -101,7 +100,7 @@ function amountPlan(a,z,q,houseShort=0){
    if(a.aLev>0)sale('aLev','aCostL',p.aLev,'aCash','レバナス全額売却');
    if(dest==='cash'&&p.aBond>0&&houseShort<=0)sale('aBond','aCostB',p.aBond,'aCash','2016 全売却（円現金へ）');
    if(dest!=='bond'||a.aLev>0){
-     const msg=dest==='cash'?'円現金で待機・2016購入なし':dest==='bond'?'買付余力反映後に2016購入':'判定日データ確認まで円で待機。2016の売買は保留';
+     const msg=dest==='cash'?'円現金で待機（米国債の買付なし）':dest==='bond'?'買付余力反映後に2016購入':'判定日データ確認まで円で待機。2016の売買は保留';
      say(msg);
      return result('全額退避：'+msg);
    }
@@ -386,7 +385,7 @@ function boot(){
  const stride=Math.max(1,Math.floor(a.length/1000)),indices=[];for(let i=0;i<a.length;i+=stride)indices.push(i);if(indices.at(-1)!==a.length-1)indices.push(a.length-1);s+='<polyline points="'+indices.map(i=>x(i).toFixed(2)+','+y(a[i][k]).toFixed(2)).join(' ')+'" fill="none" stroke="#83baff" stroke-width="2"/>';
  }
  for(let i=bond?0:1;i<a.length;i++){const z=hmap.get(a[i].d),prev=hmap.get(a[i-1]?.d);if(bond?z?.retreat?.date===a[i].d:z?.position===0&&prev?.position===1){const c=bond?'#ffe08b':style[state(z)]?.[0]||'#ed6169';s+='<path d="M '+(x(i)-3)+' '+T+' L '+(x(i)+3)+' '+T+' L '+x(i)+' '+(T+6)+' Z" fill="'+c+'" />';}}
- s+='<text x="'+L+'" y="176" fill="#a9bed0" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="176" fill="#a9bed0" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+B+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);read.textContent=a[i].d+'　'+pct(a[i][k])+(bond&&Number.isFinite(a[i][k])?(a[i][k]>=0?' ／ 2016':' ／ 円現金'):'');}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of (bond?[['#36ce91','0%以上 2016'],['#ff626e','0%未満 円現金']]:Object.values(style))){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent=bond?'▼ 退避開始　色は各日の参考判定。退避先は開始時に固定。2026/12/21より前は2016固定。':'閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
+ s+='<text x="'+L+'" y="176" fill="#a9bed0" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="176" fill="#a9bed0" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+B+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);read.textContent=a[i].d+'　'+pct(a[i][k])+(bond&&Number.isFinite(a[i][k])?(a[i][k]>=0?' ／ 2016':' ／ 円現金'):'');}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of (bond?[['#36ce91','0%以上 2016'],['#ff626e','0%未満 円現金']]:Object.values(style))){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent=bond?'▼ 退避開始　色は各日の参考判定。退避先は開始時に固定。過去の退避も開始日の200日平均で判定。':'閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
  function draw(){const d=$('charts');d.replaceChildren();if(!model)return;const hmap=new Map(model.h.map(z=>[z.d,z]));for(const a of [['SPX 200DMA乖離率',model.sp,'dev',[-5,2.5]],['NDX 15日実現ボラ',model.nd,'v',[25,30,55,60]],['NDX 200DMA乖離率',model.nd,'dev',[-2.5,2.5]],['QLD 50DMA乖離率',model.ql,'dev',[-4,10]],['米国債7〜10年（円ヘッジ後）200DMA乖離率',model.h.map(z=>({d:z.d,bondDev:z.bondNow?(z.bondNow.p/z.bondNow.ma-1)*100:null})),'bondDev',[0]],['FF実効金利',model.h.filter(z=>z.ff).map(z=>({d:z.d,val:+z.ff[1]})),'val',[3]]])d.append(chart(...a,hmap));}
  function expected(){const x=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const d=new Date(x.year+'-'+x.month+'-'+x.day+'T12:00:00Z');if(+x.hour*60+(+x.minute)<975)d.setUTCDate(d.getUTCDate()-1);while([0,6].includes(d.getUTCDay()))d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);}
  async function refresh(){if(refreshing)return;refreshing=true;$('refresh').disabled=true;ready=false;text('fresh','市場データを確認中');render();let timer;
