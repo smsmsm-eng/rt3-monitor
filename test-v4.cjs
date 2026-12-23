@@ -9,7 +9,8 @@ const on={position:1},off={position:0,retreat:{dest:'bond'}},q={trigger:false,de
 let r=dailyPlan(x,on,q);ok(r.project.aLev===30&&r.project.aBond===70,'compact initial');
 r=dailyPlan({...x,bondCash:80},off,q);ok(r.project.aBond===80&&r.project.aRetCash===20,'compact initial retreat');
 r=dailyPlan({...x,trade:'normal',lev:70,bond:30,cash:10,bondCash:0},on,q);ok(r.project.aLev===80&&r.project.aBond===30,'compact normal new money');
-r=dailyPlan({...x,trade:'normal',phase:'late',trim:'done',lev:80,bond:20,cash:10,bondCash:0},on,q);ok(r.project.aLev===80&&r.project.aBond===30,'compact preservation contribution');
+r=dailyPlan({...x,trade:'normal',phase:'late',trim:'done',lev:60,bond:40,cash:10,bondCash:0},on,q);ok(r.project.aLev===60&&r.project.aBond===50,'compact preservation contribution');
+r=dailyPlan({...x,trade:'normal',phase:'late',trim:'done',lev:80,costL:80,bond:20,cash:10,bondCash:0},on,q);ok(r.project.aLev===55&&r.project.aCash===25&&r.project.aUnassigned===10,'cap before contribution');
 r=dailyPlan({...x,trade:'retreated',bond:70,cash:30,profit:10,bondCash:0},off,q);ok(r.project.aBond===70&&r.project.aRetCash===20&&r.project.aWait===10,'compact retreat');
 r=dailyPlan({...x,trade:'retreated',bond:70,cash:30,profit:10,bondCash:0},on,q);ok(r.project.aLev===0&&r.project.aBond===0&&r.project.aCash===70&&r.project.aRetCash===20&&r.project.aWait===10,'compact recovery sale stage');
 r=dailyPlan({...x,trade:'normal',lev:100,bond:0,cash:10,bondCash:0,costL:50,gain:'yes'},on,{trigger:true,dev:11});ok(r.project.aLev===50&&r.project.aUnassigned===10,'compact profit before contribution');
@@ -61,3 +62,4 @@ const plan=net=>dailyPlan({...base,net},{position:1},{dev:0,trigger:false});
 if(!plan(19999.99).project || plan(20000).project || !plan(20000).status.includes('不可逆')) throw Error('v5 r4 boundary');
 `);
 require('./test-retreat-v5r3.js');
+
