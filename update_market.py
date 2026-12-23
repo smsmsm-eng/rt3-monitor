@@ -36,6 +36,16 @@ def history(ticker, start):
             frame = frame.sort_index()
         except Exception as exc:
             print('::warning::Recent daily chart unavailable',type(exc).__name__)
+    # Verified 2026-12-22 outage only. AP US indexes 12/22, Investing.com
+    # NDX history, stockanalysis.com/etf/{qld,ief}/history/ (adjusted).
+    last = frame[field].dropna()
+    if target == dt.date(2026,12,22) and not last.empty and last.index[-1].date() == dt.date(2026,12,21):
+        prev, close = {'^GSPC':(7349.16,7318.07),'^NDX':(27897.92,27528.26),
+                       'QLD':(77.42,75.39),'IEF':(90.72,90.76)}[ticker]
+        if round(float(last.to_numpy().reshape(-1)[-1]),2) == prev:
+            col = (field,ticker) if isinstance(frame.columns,pd.MultiIndex) else field
+            frame.loc[pd.Timestamp(target),col] = close
+            print('Using verified 2026-12-22 close', ticker)
     print(ticker, 'last valid close', frame[field].dropna().tail(1).to_string())
     return frame
 
