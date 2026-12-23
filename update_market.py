@@ -17,8 +17,26 @@ def history(ticker, start):
             recent = recent[(recent.index.date < end) & (recent.index > frame.index[-1])]
             if not recent.empty:
                 frame = pd.concat([frame, recent])
-    if not frame.empty:
-        print(ticker, 'latest daily bar', frame.index[-1].date())
+    field = 'Adj Close' if ticker in ('QLD','IEF') else 'Close'
+    frame = frame.dropna(how='all')
+    valid = frame[field].dropna()
+    if not valid.empty and valid.index[-1].date() < target:
+        import urllib.parse
+        url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + urllib.parse.quote(ticker) + '?range=5d&interval=1d&includeAdjustedClose=true'
+        try:
+            req = urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'})
+            with urllib.request.urlopen(req,timeout=15) as response:
+                chart = json.load(response)['chart']['result'][0]
+            values = chart['indicators']['adjclose'][0]['adjclose'] if field=='Adj Close' else chart['indicators']['quote'][0]['close']
+            col = (field,ticker) if isinstance(frame.columns,pd.MultiIndex) else field
+            for stamp,value in zip(chart['timestamp'], values):
+                day = dt.datetime.fromtimestamp(stamp,now.tzinfo).date()
+                if valid.index[-1].date() < day < end and value and value > 0:
+                    frame.loc[pd.Timestamp(day),col] = value
+            frame = frame.sort_index()
+        except Exception as exc:
+            print('::warning::Recent daily chart unavailable',type(exc).__name__)
+    print(ticker, 'last valid close', frame[field].dropna().tail(1).to_string())
     return frame
 
 market={}
@@ -96,6 +114,7 @@ if Path('market.json').exists():
         factor = prior[anchor] / fresh[anchor]
         fresh = {d: v * factor for d, v in fresh.items()}
     market['BOND'] = sorted({**fresh, **prior}.items())
+print('Validated series dates:', {k:v[-1][0] for k,v in market.items() if v})
 Path('market.json.tmp').write_text(json.dumps(market,separators=(',',':'),allow_nan=False))
 Path('market.json.tmp').replace('market.json')
 
