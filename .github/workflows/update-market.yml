@@ -1,4 +1,4 @@
-name: RT3 v5 r1 market update and Pages deploy
+name: RT3 v5 market update and Pages deploy
 on:
   workflow_dispatch:
   push:
@@ -8,10 +8,14 @@ on:
       - 'index.html'
       - 'update_market.py'
       - 'test-v4.cjs'
+      - 'test-retreat-v5r3.js'
+      - 'cap-check.cjs'
       - 'sw.js'
       - '.github/workflows/update-market.yml'
   schedule:
-    - cron: '30 22 * * 1-6'
+    - cron: '23 21 * * 1-5'
+    - cron: '37 22 * * 1-5'
+    - cron: '17 0,3 * * 2-6'
 permissions:
   contents: write
   pages: write
@@ -26,10 +30,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Check v5 r1 application and rule tests
-        run: |
-          node --check rt3.js
-          node test-v4.cjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -44,7 +44,7 @@ jobs:
           for attempt in 1 2 3; do
             git fetch origin refs/heads/main
             git reset --hard FETCH_HEAD
-            python update_market.py
+            if ! python update_market.py; then sleep $((attempt*15)); continue; fi
             git add market.json
             if git diff --cached --quiet; then exit 0; fi
             git commit -m 'Update RT3 market data'
@@ -52,6 +52,11 @@ jobs:
             sleep $((attempt*5))
           done
           exit 1
+      - name: Check v5 application and rule tests
+        run: |
+          node --check rt3.js
+          node test-v4.cjs
+          node cap-check.cjs
       - name: Prepare public site (allowlist only)
         run: |
           mkdir -p _site
