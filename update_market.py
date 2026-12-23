@@ -1,15 +1,39 @@
 import io,json,datetime as dt,urllib.request
 import pandas as pd,yfinance as yf
 from pathlib import Path
+from zoneinfo import ZoneInfo
+now = dt.datetime.now(ZoneInfo('America/New_York'))
+end = now.date() + dt.timedelta(days=int(now.time() >= dt.time(16,15)))
+target = end - dt.timedelta(days=1)
+while target.weekday() >= 5:
+    target -= dt.timedelta(days=1)
+
+def history(ticker, start):
+    opts = dict(auto_adjust=False, progress=False, threads=False)
+    frame = yf.download(ticker, start=start, end=end.isoformat(), **opts)
+    if frame.empty or frame.index[-1].date() < target:
+        recent = yf.download(ticker, period='1mo', interval='1d', **opts)
+        if not recent.empty and not frame.empty:
+            recent = recent[(recent.index.date < end) & (recent.index > frame.index[-1])]
+            if not recent.empty:
+                frame = pd.concat([frame, recent])
+    if not frame.empty:
+        print(ticker, 'latest daily bar', frame.index[-1].date())
+    return frame
+
 market={}
 for key,ticker in [('SPX','^GSPC'),('NDX','^NDX'),('QLD','QLD')]:
-    f=yf.download(ticker,start='1990-01-01',auto_adjust=False,progress=False,threads=False)
+    f=history(ticker,'1990-01-01')
     col='Adj Close' if key in ('TQQQ','QLD','IEI') else 'Close'
     x=f[col]
     if isinstance(x,pd.DataFrame): x=x.iloc[:,0]
     x=x.dropna()
     if len(x)<200: raise RuntimeError(key+' insufficient data')
     market[key]=[[str(d.date()),float(v)] for d,v in x.items()]
+old_data = json.loads(Path('market.json').read_text())
+old_data = old_data.get('market') or old_data
+if len({v[-1][0] for v in market.values()}) != 1 or any(v[-1][0] < old_data[k][-1][0] for k,v in market.items()):
+    raise RuntimeError('Incomplete or regressing daily prices; retry')
 url='https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF&cosd=1990-01-01'
 try:
     with urllib.request.urlopen(url,timeout=20) as r: f=pd.read_csv(io.BytesIO(r.read()))
@@ -52,7 +76,7 @@ try:
         print('::warning::Using dated IRSTCI01JPM156N backup')
         jp = pd.read_csv('jp-fallback.csv',index_col=0)[symbol]
     jp = pd.to_numeric(jp,errors='coerce')
-    ief = yf.download('IEF',start='2024-01-01',auto_adjust=False,progress=False,threads=False)['Adj Close']
+    ief = history('IEF','2024-01-01')['Adj Close']
     if isinstance(ief,pd.DataFrame): ief=ief.iloc[:,0]
     dates = [d for d,_ in market['SPX'] if d >= '2024-01-01']
     market['BOND'] = bond_index(ief,pd.Series(dict(market['DFF'])),jp,dates)
