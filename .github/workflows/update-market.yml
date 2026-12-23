@@ -7,8 +7,8 @@ on:
       - 'rt3.js'
       - 'index.html'
       - 'update_market.py'
-      - 'test-v4.cjs'
-      - 'test-retreat-v5r3.js'
+      - 'test-current.cjs'
+      - 'test-retreat.js'
       - 'cap-check.cjs'
       - 'sw.js'
       - '.github/workflows/update-market.yml'
@@ -55,7 +55,7 @@ jobs:
       - name: Check v5 application and rule tests
         run: |
           node --check rt3.js
-          node test-v4.cjs
+          node test-current.cjs
           node cap-check.cjs
       - name: Prepare public site (allowlist only)
         run: |

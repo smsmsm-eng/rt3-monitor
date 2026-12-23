@@ -12,4 +12,3 @@ bindRetreat(h,sp,[]);assert.equal(h[1].retreat.dest,'pending');
 r=dailyPlan(x,h[1],{},0);assert.equal(r.project.aBond,50);assert.equal(r.project.aLev,0);
 let old=[{d:'2026-12-18',position:0},{d:'2026-12-21',position:0}];bindRetreat(old,sp,[]);assert.equal(old[1].retreat.dest,'pending');
 `);
-

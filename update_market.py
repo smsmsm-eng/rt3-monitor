@@ -52,7 +52,7 @@ def history(ticker, start):
 market={}
 for key,ticker in [('SPX','^GSPC'),('NDX','^NDX'),('QLD','QLD')]:
     f=history(ticker,'1990-01-01')
-    col='Adj Close' if key in ('TQQQ','QLD','IEI') else 'Close'
+    col='Adj Close' if key == 'QLD' else 'Close'
     x=f[col]
     if isinstance(x,pd.DataFrame): x=x.iloc[:,0]
     x=x.dropna()
@@ -127,4 +127,3 @@ if Path('market.json').exists():
 print('Validated series dates:', {k:v[-1][0] for k,v in market.items() if v})
 Path('market.json.tmp').write_text(json.dumps(market,separators=(',',':'),allow_nan=False))
 Path('market.json.tmp').replace('market.json')
-
