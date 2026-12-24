@@ -4,7 +4,7 @@ let s={ds:null,count:0,off:false,vol:false,em:false};for(let i=0;i<9;i++)s=stepS
 assert(s.count===9&&!s.off,'DMA day 9');s=stepState(s,{dev:-1},{dev:0,v:20},3);assert(s.count===10&&!s.off,'FF strict');
 s=stepState(s,{dev:-1},{dev:0,v:20},3.01);assert(s.off,'DMA trigger');s=stepState(s,{dev:2.5},{dev:-3,v:31},1);assert(!s.off&&s.vol,'vol independent');s=stepState(s,{dev:2.5},{dev:-3,v:61},1);assert(s.em,'emergency');s=stepState(s,{dev:2.5},{dev:2.5,v:54},1);assert(!s.em&&!s.vol,'release');
 const a={aLev:0,aBond:0,aCash:100,aRetCash:0,aWait:0,aUnassigned:0,aCostL:0,aCostB:0,aFirst:'yes',aGain:'yes',aMonthly:'?',phase:'form',heldLev:'1',aNetTotal:100};
-const n={position:1},o={position:0,retreat:{dest:'bond'}},q={dev:0,trigger:false};let p=amountPlan(a,n,q).project;assert(p.aLev===30&&p.aBond===70,'initial');
+const n={position:1},o={position:0,retreat:{dest:'bond'}},q={dev:0,trigger:false};let p=amountPlan(a,n,q).project;assert(p.aLev===100&&p.aBond===0,'initial');
 p=amountPlan({...a,aFirst:'no',aLev:30,aCash:0,aBond:70},n,q).project;assert(p.aLev===30&&p.aBond===70,'no rebalance');
 p=amountPlan({...a,aFirst:'no',aLev:30,aCostL:30,aCash:0,aBond:70},o,q).project;assert(p.aLev===0&&p.aCash===30,'exit');
 p=amountPlan({...a,aFirst:'no',heldLev:'0',aCash:90,aWait:10},n,q).project;assert(p.aLev===90&&p.aWait===10,'recovery protects profit');
@@ -41,7 +41,7 @@ vm.runInNewContext(src+'\n'+`
 const ok=(v,m)=>{if(!v)throw Error(m)};
 const x={lev:0,bond:0,cash:100,profit:0,bondCash:100,trade:'first',legacyOK:true,phase:'form',trim:'?',gain:'?',costL:null,costB:null,age:32,net:100};
 const on={position:1},off={position:0,retreat:{dest:'bond'}},q={trigger:false,dev:0};
-let r=dailyPlan(x,on,q);ok(r.project.aLev===30&&r.project.aBond===70,'compact initial');
+let r=dailyPlan(x,on,q);ok(r.project.aLev===100&&r.project.aBond===0,'compact initial');
 r=dailyPlan({...x,bondCash:80},off,q);ok(r.project.aBond===80&&r.project.aRetCash===20,'compact initial retreat');
 r=dailyPlan({...x,trade:'normal',lev:70,bond:30,cash:10,bondCash:0},on,q);ok(r.project.aLev===80&&r.project.aBond===30,'compact normal new money');
 r=dailyPlan({...x,trade:'normal',phase:'late',trim:'done',lev:60,bond:40,cash:10,bondCash:0},on,q);ok(r.project.aLev===60&&r.project.aBond===50,'compact preservation contribution');
@@ -59,7 +59,8 @@ ok(m.cash==='100'&&m.profit==='30'&&m.bondCash==='10'&&!m.legacyOK&&m.trade==='r
 vm.runInNewContext(src+'\n'+`
 const check=(v,m)=>{if(!v)throw Error(m)};
 const x={lev:0,bond:0,cash:100,profit:0,bondCash:100,trade:'first',phase:'form',legacyOK:true,trim:'?',gain:'?',costL:null,costB:null};
-let a=allocationTarget(x,{position:1});check(a.lev===30&&a.bond===70&&a.cash===0,'initial target');
+let a=allocationTarget(x,{position:1});check(a.lev===100&&a.bond===0&&a.cash===0,'initial target');
+check(allocationTarget({...x,phase:'late'},{position:1}).lev===50,'late initial target');check(dailyPlan({...x,phase:'late',trim:'done'},{position:1},{dev:0}).project.aLev===50,'late initial order');
 a=allocationTarget({...x,trade:'normal',lev:40,bond:40,cash:20,bondCash:0,profit:10},{position:1});check(a.lev===90&&a.bond===0&&a.cash===10,'protect profit in formation target');
 a=allocationTarget({...x,trade:'normal',phase:'late',lev:40,bond:40,cash:20,bondCash:0,profit:10},{position:1});check(a.lev===50&&a.bond===40&&a.cash===10,'late target');
 a=allocationTarget({...x,trade:'retreated',lev:0,bond:70,cash:30,bondCash:5,profit:10},{position:0,retreat:{dest:'bond'}});check(a.lev===0&&a.bond===75&&a.cash===25,'retreat cash preserved in target');
