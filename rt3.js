@@ -79,7 +79,7 @@ function amountPlan(a,z,q,houseShort=0){
   sale('aLev','aCostL',x,'aCash','保全期移行：50%超過分の売却');return result('一方向の移行調整・買付余力反映後に2016へ');
  }
  if(a.aFirst==='yes'||['0','recovering'].includes(a.heldLev)){
-  const first=a.aFirst==='yes',R=first?.3:T,need=Math.max(0,R*cashTotal()-p.aLev);
+  const first=a.aFirst==='yes',R=T,need=Math.max(0,R*cashTotal()-p.aLev);
   const free=p.aRetCash+p.aCash;
   // Cash is counted first; sell the ETF shortfall, then re-enter cash and order the fund on the same eligible day.
    if(need>free+1e-8&&p.aBond>0){
@@ -87,7 +87,7 @@ function amountPlan(a,z,q,houseShort=0){
    sale('aBond','aCostB',x,'aCash','初回／復帰準備：不足分の債券売却');return result('2016売却後、買付余力と実残高を確認して同日再計算。復帰途中なら状態を維持。');
   }
   move('aRetCash','aLev',need,first?'初回：退避中積立現金からレバナス購入':'復帰：退避中積立現金からレバナス購入');
-  move('aCash','aLev',Math.max(0,need-(p.aLev-a.aLev)),first?'初回30%までレバナス購入':'復帰：目標までレバナス購入');
+  move('aCash','aLev',Math.max(0,need-(p.aLev-a.aLev)),first?'初回：目標'+(T*100)+'%までレバナス購入':'復帰：目標までレバナス購入');
   move('aCash','aBond',p.aCash,'残額をヘッジ付き7〜10年米国債へ');
   move('aRetCash','aBond',p.aRetCash,'復帰後の非株式目標分を債券へ');
   return result('約定・残高反映後に初回状態・退避状態・実残高を更新');
@@ -176,10 +176,10 @@ function allocationTarget(x,z){
    const cash=x.cash-x.bondCash;
    return {lev:0,bond:Math.max(0,total-cash),cash,note:'退避時の目標：株式0%。売却代金・初期待機資金は債券、退避中の積立・利確現金は円現金。税・受渡前の参考配分。'};
  }
- const t=x.trade==='first'?.3:phaseTarget(x.phase);
+ const t=phaseTarget(x.phase);
  if(!Number.isFinite(t)||!['first','normal','retreated','recovering','pending'].includes(x.trade))return null;
  const cash=x.profit,lev=Math.min(t*total,total-cash);
- return {lev,bond:Math.max(0,total-lev-cash),cash,note:(x.trade==='first'?'初回30%':x.phase==='late'?'保全期50%':'形成期100%')+'目標。利確現金は押し目専用として残す。保全期の通常保有時のみ60%超で50%へ調整。'};
+ return {lev,bond:Math.max(0,total-lev-cash),cash,note:(x.phase==='late'?'保全期50%':'形成期100%')+'目標。利確現金は押し目専用として残す。保全期の通常保有時のみ60%超で50%へ調整。'};
 }
 
 
