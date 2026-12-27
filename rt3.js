@@ -259,7 +259,7 @@ function boot(){
  }
  const tiles=$('tiles');tiles.replaceChildren();
  $('bondDecision').style.whiteSpace='pre-line';
- text('bondDecision',(ready?'':'参考・注文保留 ')+bondText(z));
+ text('bondDecision',(ready?'':refreshing?'更新中・参考 ':'参考・注文保留 ')+bondText(z));
  if(z){for(const [n,v,note] of [['SPX 200DMA',pct(z.dev),'SELL '+z.count+'営業日'],['FF金利',Number.isFinite(+z.ff?.[1])?(+z.ff[1]).toFixed(2)+'%':'不明','3%超'],['NDX 200DMA',pct(z.nd?.dev),'−2.5 / ＋2.5'],['NDX 15日ボラ',Number.isFinite(z.nd?.v)?z.nd.v.toFixed(2)+'%':'不明','30/25・60/55'],['QLD 50DMA',pct(q?.dev),q?.trigger?'新規利確':'＋10 / −4'],['米国債 200DMA',z.bondNow?pct((z.bondNow.p/z.bondNow.ma-1)*100):'不明',!z.bondNow?'判定保留':z.bondNow.p>=z.bondNow.ma?'新規退避なら2016':'新規退避なら円現金']]){const t=document.createElement('div');t.className='tile';const k=document.createElement('small');k.textContent=n;const v1=document.createElement('div');v1.className='num';v1.textContent=v;const s=document.createElement('small');s.textContent=note;t.append(k,v1,s);tiles.append(t);}
  text('reason',(ready?'市場判定：':'参考（注文不可）：')+([z.off?'通常DMA退避':null,z.vol?'ボラ全額退避':null,z.em?'緊急全額退避':null].filter(Boolean).join('・')||(z.position===1?'通常保有':'確認中'))+(z.retreat?' ／ 固定先 '+(z.retreat.dest==='cash'?'円現金':z.retreat.dest==='bond'?'2016（米国債）':'判定保留'):''));}
  const d=$('orders'),project=$('project');d.replaceChildren();project.replaceChildren();
@@ -270,7 +270,7 @@ function boot(){
  btn.onclick=()=>{const target=$(id);for(let e=target;e;e=e.parentElement)if(e.tagName==='DETAILS')e.open=true;
  target.focus({preventScroll:true});target.scrollIntoView({block:'center'})};quick.append(btn);
  }
- if(!ready){text('status','注文は保留｜最新データを確認してください');return;}
+ if(!ready){text('status',refreshing?'市場データを確認中':'注文は保留｜最新データを確認してください');return;}
  const r=dailyPlan(x,z,q,houseShort(x));
  if(!r.project){
  const missing=['lev','bond','cash','profit','bondCash'].find(k=>!Number.isFinite(x[k]));
