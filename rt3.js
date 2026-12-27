@@ -284,7 +284,7 @@ function boot(){
  }
  const fields={'運用状態を選択':'trade','注文・残高確認待ち':'trade','現金の内訳を確認':'bondCash','判定保留':'phase','保全期への不可逆移行':'phase','保全期移行確認':'trim','利確条件確認':'gain','含み益条件不一致':'costL','住宅資金確保を優先':'houseHold','保有状態確認':'trade','初回状態不一致':'trade'};
  const field=fields[r.status]||'lev';
- text('status',x.trade==='pending'?'追加注文せず、約定と残高反映を待つ':'注文は保留｜'+(r.status==='判定保留'?'運用段階を選択':r.status));
+ text('status',r.status==='運用状態を選択'?'運用状態を選択してください':x.trade==='pending'?'追加注文せず、約定と残高反映を待つ':'注文は保留｜'+(r.status==='判定保留'?'運用段階を選択':r.status));
  const msg=document.createElement('p');msg.textContent=r.lines[0]?.detail||'';d.append(msg);
  edit(({trade:'運用状態を変更',phase:'運用段階を選択',trim:'移行調整の状況を入力',gain:'利確条件を入力',bondCash:'現金の内訳を編集',costL:'取得原価を確認',houseHold:'住宅資金の設定を確認'})[field]||'残高を編集',field);return;
  }
