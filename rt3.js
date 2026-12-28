@@ -342,8 +342,24 @@ function boot(){
  for(let i=bond?0:1;i<a.length;i++){const z=hmap.get(a[i].d),prev=hmap.get(a[i-1]?.d);if(bond?z?.retreat?.date===a[i].d:z?.position===0&&prev?.position===1){const c=bond?'#ffe08b':style[state(z)]?.[0]||'#ed6169';s+='<path d="M '+(x(i)-3)+' '+T+' L '+(x(i)+3)+' '+T+' L '+x(i)+' '+(T+6)+' Z" fill="'+c+'" />';}}
  const raw=bond?'債券指数':k==='val'?'':title.split(' ')[0],ma=k==='dev'||bond;
  const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:bond?3:2}):'—';
- const details=q=>raw?'　'+raw+' '+fmt(q.p)+(ma?'　'+(raw==='QLD'?50:200)+'DMA '+fmt(q.m):''):'';
- read.textContent=raw?details(end):'左右になぞって日付・金利を確認';
+ // Keep each field in the same row while scrubbing, including before first touch.
+ read.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.5';
+ const cells=Array.from({length:2+Number(!!raw)+Number(ma)+Number(bond)},()=>{
+   const cell=document.createElement('span');
+   cell.style.whiteSpace='nowrap';
+   read.append(cell);
+   return cell;
+ });
+ if(ma)read.style.gridTemplateColumns='auto auto';
+ if(bond)cells.at(-1).style.gridColumn='1/-1';
+ function showPoint(q){
+   cells[0].textContent=q.d;
+   cells[1].textContent=pct(q[k]);
+   if(raw)cells[2].textContent=raw+' '+fmt(q.p);
+   if(ma)cells[3].textContent=(raw==='QLD'?50:200)+'DMA '+fmt(q.m);
+   if(bond)cells[4].textContent=Number.isFinite(q[k])?(q[k]>=0?'2016':'円現金'):'—';
+ }
+ showPoint(end);
  let bottom=B;
  if(raw){
    bottom=254;
@@ -360,7 +376,7 @@ function boot(){
      s+='<path d="'+path+'" stroke="'+(field==='p'?'#57e5bd':'#d1afff')+'" stroke-width="1.6" stroke-linecap="round" fill="none"/>';
    }
  }
- s+='<text x="'+L+'" y="'+(bottom+18)+'" fill="#a9bed0" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="'+(bottom+18)+'" fill="#a9bed0" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+bottom+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);read.textContent=a[i].d+'　'+pct(a[i][k])+details(a[i])+(bond&&Number.isFinite(a[i][k])?(a[i][k]>=0?' ／ 2016':' ／ 円現金'):'');}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of (bond?[['#36ce91','0%以上 2016'],['#ff626e','0%未満 円現金']]:Object.values(style))){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent=bond?'▼ 退避開始　色は各日の参考判定。退避先は開始時に固定。過去の退避も開始日の200日平均で判定。':'閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
+ s+='<text x="'+L+'" y="'+(bottom+18)+'" fill="#a9bed0" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="'+(bottom+18)+'" fill="#a9bed0" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+bottom+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);showPoint(a[i]);}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of (bond?[['#36ce91','0%以上 2016'],['#ff626e','0%未満 円現金']]:Object.values(style))){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent=bond?'▼ 退避開始　色は各日の参考判定。退避先は開始時に固定。過去の退避も開始日の200日平均で判定。':'閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
  function draw(){const d=$('charts');d.replaceChildren();if(!model)return;const hmap=new Map(model.h.map(z=>[z.d,z]));for(const a of [['SPX 200DMA乖離率',model.sp,'dev',[-5,2.5]],['NDX 15日実現ボラ',model.nd,'v',[25,30,55,60]],['NDX 200DMA乖離率',model.nd,'dev',[-2.5,2.5]],['QLD 50DMA乖離率',model.ql,'dev',[-4,10]],['米国債7〜10年（円ヘッジ後）200DMA乖離率',model.h.map(z=>({d:z.d,p:z.bondNow?.p,m:z.bondNow?.ma,bondDev:z.bondNow?(z.bondNow.p/z.bondNow.ma-1)*100:null})),'bondDev',[0]],['FF実効金利',model.h.filter(z=>z.ff).map(z=>({d:z.d,val:+z.ff[1]})),'val',[3]]])d.append(chart(...a,hmap));}
  // NYSE Group 2026–2028 holiday and early closing calendar (Eastern time).
  const closedDays=new Set([
