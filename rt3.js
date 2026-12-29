@@ -247,7 +247,7 @@ function boot(){
  for(const [name,v,c] of parts){const item=document.createElement('div'),n=document.createElement('small'),dot=document.createElement('i'),p=document.createElement('strong'),m=document.createElement('span');dot.style.background=c;n.append(dot,name);p.textContent=valid&&sum>0?(100*v/sum).toFixed(1)+'%':'—';m.textContent=money(v);item.append(n,p,m);table.append(item)}parent.append(table);
  const caption=document.createElement('p');caption.className='muted allocnote';caption.textContent=(valid?'合計 '+money(sum):'')+(note?(valid?' ／ ':'')+note:'');parent.append(caption);
  }
- const parts=(l,b,c)=>[['auレバナス',l,'#51caff'],['2016（米国債）',b,'#ffc54d'],['運用現金',c,'#c4a2ff']];
+ const parts=(l,b,c)=>[['auレバナス',l,'#28dbff'],['2016（米国債）',b,'#ffca28'],['運用現金',c,'#cc98ff']];
  function render(){const x=amounts(),z=latest,q=model?.ql.at(-1);
  $('gainBox').hidden=!(ready&&z?.position===1&&q?.trigger&&x.lev>0&&x.trade==='normal');
  text('phaseNotice',x.phase==='late'?'保全期｜60%超で50%へ調整。下限なし。形成期には戻りません。':x.net>=20000?'税引後2億円に到達。設定で保全期を選び、移行調整の状況を確認してください。退避中は退避を優先。':'税引後総金融資産が一度でも2億円に達したら、設定で保全期に変更してください。');
@@ -305,7 +305,7 @@ function boot(){
  if(r.project){const p=r.project;displayAlloc(project,parts(p.aLev,p.aBond,p.aCash+p.aRetCash+p.aWait+p.aUnassigned),r.tax.unknown?'税引前':'');if(r.tax.sum>0)row(project,'概算税額',money(r.tax.sum)+(r.tax.unknown?'＋不明分':''));}else text('project','確認待ち');
  }
  const state=z=>!z||z.position===null?'':z.off?'dma':z.em?'em':z.vol?'vol':z.count?'warn':'';
- const style={dma:['#ed6169','DMA全額退避'],em:['#b18af4','緊急全額退避'],vol:['#f39a45','ボラ全額退避'],warn:['#e9c84f','SELL継続']};
+ const style={dma:['#ff5475','DMA全額退避'],em:['#b783ff','緊急全額退避'],vol:['#ff9838','ボラ全額退避'],warn:['#ffdc36','SELL継続']};
  function chart(title,data,k,refs,hmap){const div=document.createElement('div');div.className='chart';const h=document.createElement('h3');h.textContent=title;div.append(h);const bond=k==='bondDev';let a=bond?data:data.filter(x=>Number.isFinite(x[k]));const period=$('period').value;if(period!=='all')a=a.slice(-Number(period||63));if(!a.some(t=>Number.isFinite(t[k]))){div.append('指定期間のデータなし');return div;}
  const end=a.at(-1),v=document.createElement('div');v.className='num';v.textContent=pct(end[k])+'　'+end.d;div.append(v);const read=document.createElement('p');read.className='readout muted';read.textContent='左右になぞって日付・値を確認';div.append(read);
  const W=360,H=190,L=48,R=350,T=12,B=158,all=[0,...a.map(x=>x[k]).filter(Number.isFinite),...refs],min=Math.min(...all),max=Math.max(...all),pad=Math.max(.5,(max-min)*.1),lo=min-pad,hi=max+pad,x=i=>L+(R-L)*i/Math.max(1,a.length-1),y=v=>T+(hi-v)/(hi-lo)*(B-T);
@@ -316,30 +316,30 @@ function boot(){
    const n=+(t*step).toFixed(3);
    if(ticks.every(q=>Math.abs(y(n)-y(q))>=15))ticks.push(n);
  }
- for(const n of ticks)if(n&&!refs.includes(n))s+='<path d="M48 '+y(n)+'H350" stroke="#53677a" opacity=".4"/>';
+ for(const n of ticks)if(n&&!refs.includes(n))s+='<path d="M48 '+y(n)+'H350" stroke="#5a749c" opacity=".4"/>';
  if(bond){
- for(const [top,bottom,color] of [[T,y(0),'#36ce91'],[y(0),B,'#ff626e']])
+ for(const [top,bottom,color] of [[T,y(0),'#18f5ac'],[y(0),B,'#ff526d']])
  s+='<rect x="'+L+'" y="'+top+'" width="'+(R-L)+'" height="'+(bottom-top)+'" fill="'+color+'" opacity=".19"/>';
  }else{
  let runs=[];for(let i=0;i<a.length;i++){const z=hmap.get(a[i].d),st=state(z);if(!st)continue;const l=i?(x(i-1)+x(i))/2:L,r=i<a.length-1?(x(i)+x(i+1))/2:R,p=runs.at(-1);if(p&&p.st===st&&Math.abs(p.r-l)<.01)p.r=r;else runs.push({st,l,r});}for(const r of runs)s+='<rect x="'+r.l+'" y="'+T+'" width="'+Math.max(.3,r.r-r.l)+'" height="'+(B-T)+'" fill="'+style[r.st][0]+'" opacity=".22"/>';
  }
- for(const ref of new Set([0,...refs]))s+='<line x1="'+L+'" x2="'+R+'" y1="'+y(ref)+'" y2="'+y(ref)+'" stroke="#e8bd78" stroke-dasharray="4 4"/>';
+ for(const ref of new Set([0,...refs]))s+='<line x1="'+L+'" x2="'+R+'" y1="'+y(ref)+'" y2="'+y(ref)+'" stroke="#ffd454" stroke-dasharray="4 4"/>';
  const labels=ticks.sort((a,b)=>b-a).map(n=>({n,pos:y(n)}));
  labels.forEach((l,i)=>{if(i)l.pos=Math.max(l.pos,labels[i-1].pos+13)});
  for(let i=labels.length-1;i>=0;i--)labels[i].pos=Math.min(labels[i].pos,labels[i+1]?.pos-13||B);
  for(const {n,pos} of labels){
-   const c=refs.includes(n)||!n?'#ffe09c':'#a9bed0';
+   const c=refs.includes(n)||!n?'#ffe474':'#c5daf4';
    s+='<path d="M42 '+pos+'L48 '+y(n)+'" stroke="'+c+'"/><text x="40" y="'+(pos+4)+'" font-size="11" fill="'+c+'" text-anchor="end">'+n+'%</text>';
  }
  if(bond){
  let path='',pen=false;
  a.forEach((row,i)=>{if(!Number.isFinite(row[k])){pen=false;return}
  path+=(pen?'L':'M')+x(i).toFixed(2)+' '+y(row[k]).toFixed(2)+'h0';pen=true});
- s+='<path d="'+path+'" stroke="#a6d5ff" stroke-width="2" stroke-linecap="round" fill="none"/>';
+ s+='<path d="'+path+'" stroke="#69dbff" stroke-width="2" stroke-linecap="round" fill="none"/>';
  }else{
- const stride=Math.max(1,Math.floor(a.length/1000)),indices=[];for(let i=0;i<a.length;i+=stride)indices.push(i);if(indices.at(-1)!==a.length-1)indices.push(a.length-1);s+='<polyline points="'+indices.map(i=>x(i).toFixed(2)+','+y(a[i][k]).toFixed(2)).join(' ')+'" fill="none" stroke="#83baff" stroke-width="2"/>';
+ const stride=Math.max(1,Math.floor(a.length/1000)),indices=[];for(let i=0;i<a.length;i+=stride)indices.push(i);if(indices.at(-1)!==a.length-1)indices.push(a.length-1);s+='<polyline points="'+indices.map(i=>x(i).toFixed(2)+','+y(a[i][k]).toFixed(2)).join(' ')+'" fill="none" stroke="#52d6ff" stroke-width="2"/>';
  }
- for(let i=bond?0:1;i<a.length;i++){const z=hmap.get(a[i].d),prev=hmap.get(a[i-1]?.d);if(bond?z?.retreat?.date===a[i].d:z?.position===0&&prev?.position===1){const c=bond?'#ffe08b':style[state(z)]?.[0]||'#ed6169';s+='<path d="M '+(x(i)-3)+' '+T+' L '+(x(i)+3)+' '+T+' L '+x(i)+' '+(T+6)+' Z" fill="'+c+'" />';}}
+ for(let i=bond?0:1;i<a.length;i++){const z=hmap.get(a[i].d),prev=hmap.get(a[i-1]?.d);if(bond?z?.retreat?.date===a[i].d:z?.position===0&&prev?.position===1){const c=bond?'#ffe08b':style[state(z)]?.[0]||'#ff5475';s+='<path d="M '+(x(i)-3)+' '+T+' L '+(x(i)+3)+' '+T+' L '+x(i)+' '+(T+6)+' Z" fill="'+c+'" />';}}
  const raw=bond?'債券指数':k==='val'?'':title.split(' ')[0],ma=k==='dev'||bond;
  const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:bond?3:2}):'—';
  // Keep each field in the same row while scrubbing, including before first touch.
@@ -366,17 +366,17 @@ function boot(){
    const values=a.flatMap(q=>ma?[q.p,q.m]:[q.p]).filter(Number.isFinite);
    const low=Math.min(...values),high=Math.max(...values),py=n=>high===low?218:bottom-72*(n-low)/(high-low);
    s=s.replace('360 190','360 282');
-   s+='<text x="48" y="174" font-size="11" fill="#57e5bd">'+raw+'</text>';
-   if(ma)s+='<text x="144" y="174" font-size="11" fill="#d1afff">'+(raw==='QLD'?50:raw==='SPX'?150:200)+'DMA</text>';
-   for(const n of new Set([low,high]))s+='<path d="M48 '+py(n)+'H350" stroke="#53677a"/><text x="44" y="'+(py(n)+3)+'" text-anchor="end" font-size="10" fill="#bfd3e6">'+Number(n.toPrecision(5))+'</text>';
+   s+='<text x="48" y="174" font-size="11" fill="#29ffd1">'+raw+'</text>';
+   if(ma)s+='<text x="144" y="174" font-size="11" fill="#dfabff">'+(raw==='QLD'?50:raw==='SPX'?150:200)+'DMA</text>';
+   for(const n of new Set([low,high]))s+='<path d="M48 '+py(n)+'H350" stroke="#5a749c"/><text x="44" y="'+(py(n)+3)+'" text-anchor="end" font-size="10" fill="#bfd3e6">'+Number(n.toPrecision(5))+'</text>';
    for(const field of ma?['p','m']:['p']){
      let path='',pen=false;
      a.forEach((q,i)=>{if(!Number.isFinite(q[field])){pen=false;return}
        path+=(pen?'L':'M')+x(i).toFixed(2)+' '+py(q[field]).toFixed(2)+'h0';pen=true});
-     s+='<path d="'+path+'" stroke="'+(field==='p'?'#57e5bd':'#d1afff')+'" stroke-width="1.6" stroke-linecap="round" fill="none"/>';
+     s+='<path d="'+path+'" stroke="'+(field==='p'?'#29ffd1':'#dfabff')+'" stroke-width="1.6" stroke-linecap="round" fill="none"/>';
    }
  }
- s+='<text x="'+L+'" y="'+(bottom+18)+'" fill="#a9bed0" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="'+(bottom+18)+'" fill="#a9bed0" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+bottom+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);showPoint(a[i]);}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of (bond?[['#36ce91','0%以上 2016'],['#ff626e','0%未満 円現金']]:Object.values(style))){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent=bond?'▼ 退避開始　色は各日の参考判定。退避先は開始時に固定。過去の退避も開始日の200日平均で判定。':'閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
+ s+='<text x="'+L+'" y="'+(bottom+18)+'" fill="#c5daf4" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="'+(bottom+18)+'" fill="#c5daf4" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+bottom+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);showPoint(a[i]);}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of (bond?[['#18f5ac','0%以上 2016'],['#ff526d','0%未満 円現金']]:Object.values(style))){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent=bond?'▼ 退避開始　色は各日の参考判定。退避先は開始時に固定。過去の退避も開始日の200日平均で判定。':'閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
  function draw(){const d=$('charts');d.replaceChildren();if(!model)return;const hmap=new Map(model.h.map(z=>[z.d,z]));for(const a of [['SPX 150DMA乖離率',model.sp,'dev',[-5,2.5]],['NDX 15日実現ボラ',model.nd,'v',[25,30,55,60]],['NDX 200DMA乖離率',model.nd,'dev',[-2.5]],['QLD 50DMA乖離率',model.ql,'dev',[-5,10]],['米国債7〜10年（円ヘッジ後）200DMA乖離率',model.h.map(z=>({d:z.d,p:z.bondNow?.p,m:z.bondNow?.ma,bondDev:z.bondNow?(z.bondNow.p/z.bondNow.ma-1)*100:null})),'bondDev',[0]],['FF実効金利',model.h.filter(z=>z.ff).map(z=>({d:z.d,val:+z.ff[1]})),'val',[3]]])d.append(chart(...a,hmap));}
  // NYSE Group 2026–2028 holiday and early closing calendar (Eastern time).
  const closedDays=new Set([
