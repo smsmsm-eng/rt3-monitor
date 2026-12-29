@@ -63,7 +63,7 @@ jobs:
       - name: Prepare public site (allowlist only)
         run: |
           mkdir -p _site
-          cp index.html rt3.js sw.js market.json _site/
+          cp index.html rt3.js sw.js market.json app.webmanifest ng32.png ng180.png ng192.png ng512.png _site/
           touch _site/.nojekyll
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
