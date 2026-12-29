@@ -2,15 +2,15 @@ const fs=require('node:fs'),vm=require('node:vm');const src=fs.readFileSync('rt3
 const assert=(x,m)=>{if(!x)throw Error(m)};
 let s={ds:null,count:0,off:false,vol:false,em:false};for(let i=0;i<9;i++)s=stepState(s,{dev:-6},{dev:0,v:20},4);
 assert(s.count===9&&!s.off,'DMA day 9');s=stepState(s,{dev:-1},{dev:0,v:20},3);assert(s.count===10&&!s.off,'FF strict');
-s=stepState(s,{dev:-1},{dev:0,v:20},3.01);assert(s.off,'DMA trigger');s=stepState(s,{dev:2.5},{dev:-3,v:31},1);assert(!s.off&&s.vol,'vol independent');s=stepState(s,{dev:2.5},{dev:-3,v:61},1);assert(s.em,'emergency');s=stepState(s,{dev:2.5},{dev:2.5,v:54},1);assert(!s.em&&!s.vol,'release');
+s=stepState(s,{dev:-1},{dev:0,v:20},3.01);assert(s.off,'DMA trigger');s=stepState(s,{dev:2.5},{dev:-3,v:31},1);assert(!s.off&&s.vol,'vol independent');s=stepState(s,{dev:2.5},{dev:-3,v:61},1);assert(s.em,'emergency');s=stepState(s,{dev:2.5},{dev:2.5,v:54},1);assert(!s.em&&s.vol,'NDX rebound must not release vol');s=stepState(s,{dev:0},{dev:3,v:25},1);assert(s.vol,'25 held');s=stepState(s,{dev:0},{dev:3,v:24.99},1);assert(!s.vol,'release');
 const a={aLev:0,aBond:0,aCash:100,aRetCash:0,aWait:0,aUnassigned:0,aCostL:0,aCostB:0,aFirst:'yes',aGain:'yes',aMonthly:'?',phase:'form',heldLev:'1',aNetTotal:100};
 const n={position:1},o={position:0,retreat:{dest:'bond'}},q={dev:0,trigger:false};let p=amountPlan(a,n,q).project;assert(p.aLev===100&&p.aBond===0,'initial');
 p=amountPlan({...a,aFirst:'no',aLev:30,aCash:0,aBond:70},n,q).project;assert(p.aLev===30&&p.aBond===70,'no rebalance');
 p=amountPlan({...a,aFirst:'no',aLev:30,aCostL:30,aCash:0,aBond:70},o,q).project;assert(p.aLev===0&&p.aCash===30,'exit');
 p=amountPlan({...a,aFirst:'no',heldLev:'0',aCash:90,aWait:10},n,q).project;assert(p.aLev===90&&p.aWait===10,'recovery protects profit');
 p=amountPlan({...a,aFirst:'no',aLev:100,aCostL:100,aCash:0,phase:'late',aMonthly:'yes'},n,q).project;assert(Math.abs(p.aLev-50)<1e-7,'trim');
-p=amountPlan({...a,aFirst:'no',aLev:100,aCostL:50,aCash:0},n,{dev:11,trigger:true}).project;assert(p.aLev===50&&p.aWait>44&&p.aWait<45,'profit tax');
-p=amountPlan({...a,aFirst:'no',aLev:40,aCostL:30,aCash:0,aBond:40,aWait:20,phase:'late',aMonthly:'done'},n,{dev:-4}).project;assert(p.aLev===50&&p.aWait===10,'dip cap');
+p=amountPlan({...a,aFirst:'no',aLev:100,aCostL:50,aCash:0},n,{dev:11,trigger:true}).project;assert(Math.abs(p.aLev-200/3)<1e-8&&p.aWait>29&&p.aWait<30,'profit tax');
+p=amountPlan({...a,aFirst:'no',aLev:40,aCostL:30,aCash:0,aBond:40,aWait:20,phase:'late',aMonthly:'done'},n,{dev:-5}).project;assert(p.aLev===50&&p.aWait===10,'dip cap');
 assert(!amountPlan({...a,heldLev:'pending'},n,q).project,'pending block');
 let m=monthlyAmounts({...a,aFirst:'no',aCash:0,aLev:50,aBond:50,phase:'late',aMonthly:'done'},n,10);assert(m.lev===5&&m.bond===5,'monthly target');
 m=monthlyAmounts({...a,aFirst:'no',aCash:0,heldLev:'0'},o,10);assert(m.lev===0&&m.bond===0&&m.cash===10,'retreat monthly');
@@ -48,7 +48,7 @@ r=dailyPlan({...x,trade:'normal',phase:'late',trim:'done',lev:60,bond:40,cash:10
 r=dailyPlan({...x,trade:'normal',phase:'late',trim:'done',lev:80,costL:80,bond:20,cash:10,bondCash:0},on,q);ok(r.project.aLev===55&&r.project.aCash===25&&r.project.aUnassigned===10,'cap before contribution');
 r=dailyPlan({...x,trade:'retreated',bond:70,cash:30,profit:10,bondCash:0},off,q);ok(r.project.aBond===70&&r.project.aRetCash===20&&r.project.aWait===10,'compact retreat');
 r=dailyPlan({...x,trade:'retreated',bond:70,cash:30,profit:10,bondCash:0},on,q);ok(r.project.aLev===0&&r.project.aBond===0&&r.project.aCash===70&&r.project.aRetCash===20&&r.project.aWait===10,'compact recovery sale stage');
-r=dailyPlan({...x,trade:'normal',lev:100,bond:0,cash:10,bondCash:0,costL:50,gain:'yes'},on,{trigger:true,dev:11});ok(r.project.aLev===50&&r.project.aUnassigned===10,'compact profit before contribution');
+r=dailyPlan({...x,trade:'normal',lev:100,bond:0,cash:10,bondCash:0,costL:50,gain:'yes'},on,{trigger:true,dev:11});ok(Math.abs(r.project.aLev-200/3)<1e-8&&r.project.aUnassigned===10,'compact profit before contribution');
 r=dailyPlan({...x,cash:100,profit:30,bondCash:80},on,q);ok(!r.project,'invalid cash split');
 r=dailyPlan({...x,legacyOK:false},on,q);ok(!r.project,'migration block');
 r=dailyPlan({...x,trade:'pending'},on,q);ok(!r.project,'pending block');

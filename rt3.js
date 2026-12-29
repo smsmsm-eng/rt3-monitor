@@ -7,7 +7,7 @@ function stepState(st,s,n,ff){
  if(s.dev>=2.5)off=false;else if(count>=10&&Number.isFinite(ff)&&ff>3)off=true;
  if(n&&Number.isFinite(n.v)&&Number.isFinite(n.dev)){
   if(n.v>60)em=true;else if(n.v<55)em=false;
-  if(n.v<25||n.dev>=2.5)vol=false;else if(n.dev< -2.5&&n.v>30)vol=true;
+  if(n.v<25)vol=false;else if(n.dev< -2.5&&n.v>30)vol=true;
  }
  return {ds,count,off,vol,em};
 }
@@ -43,7 +43,7 @@ function bondText(z){
  return '現在の確定退避先　'+fixed+'\n'+today;
 }
 function calculate(m){
- const sp=rows(m.SPX,200),nd=rows(m.NDX,200,true),ql=rows(m.QLD,50),nm=new Map(nd.map(x=>[x.d,x]));
+ const sp=rows(m.SPX,150),nd=rows(m.NDX,200,true),ql=rows(m.QLD,50),nm=new Map(nd.map(x=>[x.d,x]));
  const ff=(m.DFF||[]).filter(x=>Array.isArray(x)&&x[1]!==null&&x[1]!==''&&Number.isFinite(+x[1])).sort((a,b)=>a[0].localeCompare(b[0]));
  let j=0,f=null,st={ds:null,count:0,off:false,vol:false,em:false},h=[];
  for(const s of sp){while(j<ff.length&&ff[j][0]<s.d)f=ff[j++];if(s.dev===null)continue;const n=nm.get(s.d);st=stepState(st,s,n,f?+f[1]:NaN);const valid=!!n&&Number.isFinite(n.v)&&Number.isFinite(n.dev)&&f!==null&&st.ds!==null;h.push({...s,...st,nd:n,ff:f,position:valid?(st.off||st.vol||st.em?0:1):null});}
@@ -100,11 +100,11 @@ function amountPlan(a,z,q){
  }
  if(a.phase==='late'&&a.aMonthly==='yes'){move('aCash','aBond',p.aCash,'移行調整残額を債券へ');move('aRetCash','aBond',p.aRetCash,'退避解除後の非株式残額を債券へ');return result('50%以下を確認し移行調整済に変更。既存債券を売って増額しない');}
  if(q?.trigger&&p.aLev>0&&a.aGain!=='no'){
-  if(a.aGain!=='yes')return hold('利確条件確認','含み益あり・当日未実施の場合のみ50%利確。');
+  if(a.aGain!=='yes')return hold('利確条件確認','含み益あり・当日未実施の場合のみ1/3利確。');
   if(Number.isFinite(a.aCostL)&&a.aCostL>=p.aLev)return hold('含み益条件不一致','評価額・取得原価を確認。');
-  sale('aLev','aCostL',p.aLev*.5,'aWait','レバナス50%利確');return result('約定後に利確実施済みへ変更');
+  sale('aLev','aCostL',p.aLev/3,'aWait','レバナス1/3利確');return result('注文中は未約定に設定。買付余力反映後に手取りを利確待機現金へ');
  }
- if(Number.isFinite(q?.dev)&&q.dev<=-4&&p.aWait>0){move('aWait','aLev',Math.min(p.aWait,Math.max(0,T*cashTotal()-p.aLev)),'押し目：利確待機現金から買付');return result('目標配分を上限。前回利確価格との比較なし');}
+ if(Number.isFinite(q?.dev)&&q.dev<=-5&&p.aWait>0){move('aWait','aLev',Math.min(p.aWait,Math.max(0,T*cashTotal()-p.aLev)),'押し目：利確待機現金から買付');return result('目標配分を上限。前回利確価格との比較なし');}
  // Include new deposits that dailyPlan allocates separately after priority actions.
  const capTotal=cashTotal()+(a.freshForCap||0);
  if(a.phase==='late'&&a.aMonthly==='done'&&a.heldLev==='1'&&p.aLev>.6*capTotal+1e-8){
@@ -196,7 +196,7 @@ function conciseLine(v,blocked){
   else if(n.startsWith('初期待機資金は債券購入用'))name='初期待機資金を入力';
   else if(n.startsWith('残りの新規資金は円現金'))name='残りの新規資金：円現金';
   else if(n==='レバナス全額売却'){name='auレバナス 全売却';detail='15:30まで・全売却。退避先と実際の買付余力を確認。';}
-  else if(n.includes('50%利確')){name='auレバナス 50%利確';detail='15:30まで・保有口数の50%を売却。約定反映後に利確済へ。';}
+  else if(n.includes('1/3利確')){name='auレバナス 1/3利確';detail='15:30まで・保有口数の1/3を売却。約定反映後に利確済へ。';}
   else if(n==='保全期上限：60%超の売却'){name='auレバナス 売却（60%超→50%）';detail='判定日の残高と未約定注文を確認。15:30までに売却後、運用状態を「注文中・残高未反映」に変更。買付余力反映後、手取額を配分待ち現金に入力して2016を購入。';}
   else if(n.includes('超過分の売却')){name='auレバナス 売却（保全期調整）';detail='15:30まで。買付余力反映後に2016購入。';}
   else if(n.startsWith('2016 全売却')){detail='円現金で待機。約定後に残高を更新。';}
@@ -260,7 +260,7 @@ function boot(){
  const tiles=$('tiles');tiles.replaceChildren();
  $('bondDecision').style.whiteSpace='pre-line';
  text('bondDecision',(ready?'':refreshing?'更新中・参考 ':'参考・注文保留 ')+bondText(z));
- if(z){for(const [n,v,note] of [['SPX 200DMA',pct(z.dev),'SELL '+z.count+'営業日'],['FF金利',Number.isFinite(+z.ff?.[1])?(+z.ff[1]).toFixed(2)+'%':'不明','3%超'],['NDX 200DMA',pct(z.nd?.dev),'−2.5 / ＋2.5'],['NDX 15日ボラ',Number.isFinite(z.nd?.v)?z.nd.v.toFixed(2)+'%':'不明','30/25・60/55'],['QLD 50DMA',pct(q?.dev),q?.trigger?'新規利確':'＋10 / −4'],['米国債 200DMA',z.bondNow?pct((z.bondNow.p/z.bondNow.ma-1)*100):'不明',!z.bondNow?'判定保留':z.bondNow.p>=z.bondNow.ma?'新規退避なら2016':'新規退避なら円現金']]){const t=document.createElement('div');t.className='tile';const k=document.createElement('small');k.textContent=n;const v1=document.createElement('div');v1.className='num';v1.textContent=v;const s=document.createElement('small');s.textContent=note;t.append(k,v1,s);tiles.append(t);}
+ if(z){for(const [n,v,note] of [['SPX 150DMA',pct(z.dev),'SELL '+z.count+'営業日'],['FF金利',Number.isFinite(+z.ff?.[1])?(+z.ff[1]).toFixed(2)+'%':'不明','3%超'],['NDX 200DMA',pct(z.nd?.dev),'発動条件 −2.5未満'],['NDX 15日ボラ',Number.isFinite(z.nd?.v)?z.nd.v.toFixed(2)+'%':'不明','30/25・60/55'],['QLD 50DMA',pct(q?.dev),q?.trigger?'新規利確':'＋10 / −5'],['米国債 200DMA',z.bondNow?pct((z.bondNow.p/z.bondNow.ma-1)*100):'不明',!z.bondNow?'判定保留':z.bondNow.p>=z.bondNow.ma?'新規退避なら2016':'新規退避なら円現金']]){const t=document.createElement('div');t.className='tile';const k=document.createElement('small');k.textContent=n;const v1=document.createElement('div');v1.className='num';v1.textContent=v;const s=document.createElement('small');s.textContent=note;t.append(k,v1,s);tiles.append(t);}
  text('reason',(ready?'市場判定：':'参考（注文不可）：')+([z.off?'通常DMA退避':null,z.vol?'ボラ全額退避':null,z.em?'緊急全額退避':null].filter(Boolean).join('・')||(z.position===1?'通常保有':'確認中'))+(z.retreat?' ／ 固定先 '+(z.retreat.dest==='cash'?'円現金':z.retreat.dest==='bond'?'2016（米国債）':'判定保留'):''));}
  const d=$('orders'),project=$('project');d.replaceChildren();project.replaceChildren();
  const quick=$('quick'),check=$('productCheck');
@@ -356,7 +356,7 @@ function boot(){
    cells[0].textContent=q.d;
    cells[1].textContent=pct(q[k]);
    if(raw)cells[2].textContent=raw+' '+fmt(q.p);
-   if(ma)cells[3].textContent=(raw==='QLD'?50:200)+'DMA '+fmt(q.m);
+   if(ma)cells[3].textContent=(raw==='QLD'?50:raw==='SPX'?150:200)+'DMA '+fmt(q.m);
    if(bond)cells[4].textContent=Number.isFinite(q[k])?(q[k]>=0?'2016':'円現金'):'—';
  }
  showPoint(end);
@@ -367,7 +367,7 @@ function boot(){
    const low=Math.min(...values),high=Math.max(...values),py=n=>high===low?218:bottom-72*(n-low)/(high-low);
    s=s.replace('360 190','360 282');
    s+='<text x="48" y="174" font-size="11" fill="#57e5bd">'+raw+'</text>';
-   if(ma)s+='<text x="144" y="174" font-size="11" fill="#d1afff">'+(raw==='QLD'?50:200)+'DMA</text>';
+   if(ma)s+='<text x="144" y="174" font-size="11" fill="#d1afff">'+(raw==='QLD'?50:raw==='SPX'?150:200)+'DMA</text>';
    for(const n of new Set([low,high]))s+='<path d="M48 '+py(n)+'H350" stroke="#53677a"/><text x="44" y="'+(py(n)+3)+'" text-anchor="end" font-size="10" fill="#bfd3e6">'+Number(n.toPrecision(5))+'</text>';
    for(const field of ma?['p','m']:['p']){
      let path='',pen=false;
@@ -377,13 +377,13 @@ function boot(){
    }
  }
  s+='<text x="'+L+'" y="'+(bottom+18)+'" fill="#a9bed0" font-size="10">'+a[0].d+'</text><text x="'+R+'" y="'+(bottom+18)+'" fill="#a9bed0" font-size="10" text-anchor="end">'+end.d+'</text><line id="cursor" x1="0" x2="0" y1="'+T+'" y2="'+bottom+'" stroke="white" opacity="0"/></svg>';const host=document.createElement('div');host.innerHTML=s;div.append(host);const svg=host.querySelector('svg'),cursor=host.querySelector('#cursor');function inspect(e){const r=svg.getBoundingClientRect();if(!r.width)return;const i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(R-L)*(a.length-1))));cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));cursor.setAttribute('opacity',.8);showPoint(a[i]);}svg.addEventListener('pointerdown',inspect);svg.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)inspect(e)});const leg=document.createElement('div');leg.className='legend';for(const [c,n] of (bond?[['#36ce91','0%以上 2016'],['#ff626e','0%未満 円現金']]:Object.values(style))){const l=document.createElement('span'),i=document.createElement('i');i.style.background=c;l.append(i,n);leg.append(l)}const reftext=document.createElement('small');reftext.textContent=bond?'▼ 退避開始　色は各日の参考判定。退避先は開始時に固定。過去の退避も開始日の200日平均で判定。':'閾値：'+refs.join(' / ')+'%　▼退避成立';div.append(leg,reftext);return div;}
- function draw(){const d=$('charts');d.replaceChildren();if(!model)return;const hmap=new Map(model.h.map(z=>[z.d,z]));for(const a of [['SPX 200DMA乖離率',model.sp,'dev',[-5,2.5]],['NDX 15日実現ボラ',model.nd,'v',[25,30,55,60]],['NDX 200DMA乖離率',model.nd,'dev',[-2.5,2.5]],['QLD 50DMA乖離率',model.ql,'dev',[-4,10]],['米国債7〜10年（円ヘッジ後）200DMA乖離率',model.h.map(z=>({d:z.d,p:z.bondNow?.p,m:z.bondNow?.ma,bondDev:z.bondNow?(z.bondNow.p/z.bondNow.ma-1)*100:null})),'bondDev',[0]],['FF実効金利',model.h.filter(z=>z.ff).map(z=>({d:z.d,val:+z.ff[1]})),'val',[3]]])d.append(chart(...a,hmap));}
+ function draw(){const d=$('charts');d.replaceChildren();if(!model)return;const hmap=new Map(model.h.map(z=>[z.d,z]));for(const a of [['SPX 150DMA乖離率',model.sp,'dev',[-5,2.5]],['NDX 15日実現ボラ',model.nd,'v',[25,30,55,60]],['NDX 200DMA乖離率',model.nd,'dev',[-2.5]],['QLD 50DMA乖離率',model.ql,'dev',[-5,10]],['米国債7〜10年（円ヘッジ後）200DMA乖離率',model.h.map(z=>({d:z.d,p:z.bondNow?.p,m:z.bondNow?.ma,bondDev:z.bondNow?(z.bondNow.p/z.bondNow.ma-1)*100:null})),'bondDev',[0]],['FF実効金利',model.h.filter(z=>z.ff).map(z=>({d:z.d,val:+z.ff[1]})),'val',[3]]])d.append(chart(...a,hmap));}
  // NYSE Group 2026–2028 holiday and early closing calendar (Eastern time).
  const closedDays=new Set([
  '2026-01-01','2026-01-19','2026-02-16','2026-04-03','2026-05-25','2026-06-19','2026-07-03','2026-09-07','2026-11-26','2026-12-25',
  '2027-01-01','2027-01-18','2027-02-15','2027-03-26','2027-05-31','2027-06-18','2027-07-05','2027-09-06','2027-11-25','2027-12-24',
  '2028-01-17','2028-02-21','2028-04-14','2028-05-29','2028-06-19','2028-07-04','2028-09-04','2028-11-23','2028-12-25']);
- const shortDays=new Set(['2026-11-27','2026-12-24','2027-11-26','2028-07-03','2028-11-24']);
+ const shortDays=new Set(['2026-11-27','2026-12-30','2027-11-26','2028-07-03','2028-11-24']);
  function expected(now=new Date()){const x=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));const d=new Date(x.year+'-'+x.month+'-'+x.day+'T12:00:00Z');if(+x.hour*60+(+x.minute)<(shortDays.has(d.toISOString().slice(0,10))?795:975))d.setUTCDate(d.getUTCDate()-1);while([0,6].includes(d.getUTCDay())||closedDays.has(d.toISOString().slice(0,10)))d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);}
  let previousBody,previousCutoff,drawn;
  async function refresh(){if(refreshing)return;refreshing=true;$('refresh').disabled=true;ready=false;text('fresh','市場データを確認中');render();let timer;

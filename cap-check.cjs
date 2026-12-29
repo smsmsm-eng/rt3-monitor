@@ -10,10 +10,14 @@ assert.equal(plan({trade:'pending'}).project,null)
 assert.equal(plan({lev:60,bond:30,cash:10,profit:10}).lines.length,0)
 assert.equal(plan({lev:60,bond:30,cash:10}).project.aLev,60)
 assert.equal(plan({cash:4}).lines[0].amount,13)
-assert.equal(plan({gain:'yes',costL:50},{},{trigger:true}).lines[0].amount,32.5)
+assert.equal(plan({gain:'yes',costL:50},{},{trigger:true}).lines[0].amount,65/3)
 assert.equal(plan({},{position:0,retreat:{dest:'bond'}}).lines[0].amount,65)
 for(const dest of ['cash','bond'])assert.equal(plan({trade:'retreated',lev:0,bond:0,cash:10},{position:0,retreat:{dest}}).project.aRetCash,10)
 const p=plan({costL:30}).project
 assert(Math.abs(p.aLev/(p.aLev+p.aBond+p.aCash)-.5)<1e-8)
 assert.equal(plan({lev:50,bond:35,cash:15,bondCash:15}).project.aBond,50)
 console.log('cap tests passed')
+
+const dip = dev => plan({lev:40,bond:40,cash:20,profit:20},{},{dev}).project.aLev
+assert.equal(dip(-4),40)
+assert.equal(dip(-5),50)
