@@ -32,6 +32,12 @@ input[type=checkbox]{accent-color:#00d7bd}
 .alloccard h3,.tile .num{color:#fff}
 .allocvalues strong{color:#fff}
 @media(max-width:350px){header{gap:7px}header img{height:36px;width:36px}h1{font-size:22px}}
+#health{border-left:4px solid currentColor;border-radius:9px;background:#122748;padding:10px 12px;margin:10px 0;color:#79d7ff;font-size:14px}
+#health[data-state=ok]{color:#50ebbd}
+#health[data-state=warn]{color:#ffd268;background:#352e20}
+#health[data-state=error]{color:#ff929e;background:#3e2033}
+#health a{color:inherit;float:right;font-size:13px;padding:1px 0 4px 8px}
+#health small{display:block;line-height:1.55;margin-top:3px}
 </style></head><body><header><img src="./ng180.png" width="44" height="44" alt=""><h1>N-Guard 2X</h1><small>v6</small></header><!-- Legacy update probe: <h1>レバナス売買モニター</h1><small>レバナス運用戦略 v6</small> <h1>RT3-150 売買モニター</h1><small>v6（旧称 v5 改訂7）</small> --> <div id="versionNotice" role="status" hidden style="position:sticky;top:0;z-index:99;padding:10px;background:#493815;color:#fff"></div>
 <script>
 (()=>{
@@ -76,6 +82,77 @@ input[type=checkbox]{accent-color:#00d7bd}
 </script>
 <div class="inline"><button id="refresh">↻ 指標更新</button><small id="fresh">市場データ取得中</small></div>
 
+<div id="health" role="status" aria-live="polite"><a id="runLink" target="_blank" rel="noopener noreferrer" href="https://github.com/smsmsm-eng/rt3-monitor/actions/workflows/update-market.yml">履歴 ↗</a><strong id="runState">更新状況を確認中</strong><small id="runDetail"></small></div>
+<script>
+(()=>{
+ const el=id=>document.getElementById(id);
+ const root='https://api.github.com/repos/smsmsm-eng/rt3-monitor/actions/';
+ const fmt=t=>new Date(t).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+ let state='busy',label='自動更新を確認中',detail='',success='',busy=false,checked=0;
+ function draw(){
+   const msg=el('fresh').textContent;
+   const offline=msg.includes('取得できません');
+   const late=msg.includes('未確認');
+   const local=offline?'端末で市場データを取得できません。通信を確認して「指標更新」を押してください。':late?'終値が揃うまで注文は保留です。':'';
+   el('health').dataset.state=offline?'error':late&&state!=='error'?'warn':state;
+   el('runState').textContent=offline?'市場データ取得エラー':late&&state==='ok'?'最新の指標を待っています':label;
+   el('runDetail').textContent=[local,offline?label:'',detail,success?'最終公開成功 '+success+'（日本時間）':''].filter(Boolean).join('  ');
+ }
+ async function check(force=false){
+   if(document.hidden||busy||(!force&&Date.now()-checked<120000))return;
+   busy=true;checked=Date.now();
+   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
+   async function get(path){
+     const r=await fetch(root+path,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:ctl.signal});
+     if(!r.ok)throw Error();
+     return r.json();
+   }
+   try{
+     const runs=(await get('workflows/update-market.yml/runs?branch=main&per_page=20')).workflow_runs;
+     const run=runs[0];
+     if(!run||!Number.isSafeInteger(run.id))throw Error();
+     el('runLink').href='https://github.com/smsmsm-eng/rt3-monitor/actions/runs/'+run.id;
+     const jobs=async r=>(await get('runs/'+r.id+'/jobs')).jobs;
+     let list=[];
+     detail='';
+     if(run.status!=='completed'){
+       state='busy';label='更新処理中';detail=fmt(run.created_at)+' 受付';
+     }else if(run.conclusion!=='success'){
+       state=run.conclusion==='cancelled'?'warn':'error';
+       label=state==='error'?'自動更新に失敗':'更新がキャンセルされました';
+       detail=fmt(run.updated_at)+' ・ 詳細は履歴から確認できます。';
+       draw();
+       list=await jobs(run).catch(()=>[]);
+       const job=list.find(j=>j.conclusion==='failure');
+       const step=job?.steps?.find(s=>s.conclusion==='failure')?.name||'';
+       const why=job?.name==='deploy'?'アプリの公開':step.includes('Fetch and commit')?'市場データの取得・保存':step.includes('rule tests')?'アプリの動作テスト':'';
+       if(why)detail=fmt(run.updated_at)+' ・ '+why+'でエラーが発生しました。';
+     }else{
+       list=await jobs(run);
+       if(list.some(j=>j.name==='deploy'&&j.conclusion==='skipped')){
+         state='warn';label='終値の反映待ち';detail='前回のデータを表示中です。次の定期更新で再試行します。';
+       }else if(list.some(j=>j.name==='deploy'&&j.conclusion==='success')){
+         state='ok';label='公開完了';
+       }else throw Error();
+     }
+     for(const r of runs.filter(r=>r.conclusion==='success').slice(0,7)){
+       const items=r.id===run.id?list:await jobs(r).catch(()=>null);
+       if(!items)break;
+       const deployed=items.find(j=>j.name==='deploy'&&j.conclusion==='success');
+       if(deployed){success=fmt(deployed.completed_at||r.updated_at);break;}
+     }
+   }catch{
+     {state='warn';label='自動更新の状況を確認できません';detail='通信状況を確認し、時間をおいて再確認してください。';}
+   }finally{clearTimeout(timer);busy=false;draw();}
+ }
+ new MutationObserver(draw).observe(el('fresh'),{childList:true,subtree:true,characterData:true});
+ el('refresh').addEventListener('click',()=>check(true));
+ document.addEventListener('visibilitychange',()=>check());
+ window.addEventListener('online',()=>check(true));
+ setInterval(()=>check(),300000);
+ check();
+})();
+</script>
 <section><h2>今日やること</h2><div class="status" id="status" aria-live="polite">市場データを確認中</div><div id="orders"></div><div id="quick"></div><p id="reason" class="muted"></p><small>朝7:00確認 ／ SBI証券・特定口座・円貨決済</small></section>
 <section><h2>配分</h2><div class="alloccard"><h3>現在</h3><div id="actual"></div></div><div class="alloccard" hidden><h3>注文後（概算）</h3><div id="project"></div></div></section>
 <details class="maininput" id="balances"><summary>残高・運用状態を編集（万円）</summary><p id="migration" class="warn"></p>
@@ -102,4 +179,4 @@ input[type=checkbox]{accent-color:#00d7bd}
 <p><b>復帰時</b>　退避が全解除されたら円現金を先に使い、不足分だけ2016を売って50%まで戻します。残りの通常配分は2016です。債券判定は退避開始時だけ使います。初回未投資でも同じです。利確待機現金は配分計算に含め、押し目買い専用に残します。</p>
 <h3>実際の注文（日本時間）</h3><p>朝7:00に前夜の米国終値を確認。auレバナスは15:30までに注文、翌営業日約定。2016は9:30〜11:30を目安に購入は最良売気配、売却は最良買気配で指値。未約定は板を見て訂正。寄付き直後の成行は避ける。</p>
 <p>退避：auレバナス売却→約定翌日を目安に買付余力確認→債券判定時のみ2016購入。復帰：2016売却→約定と買付余力を確認→残高を更新→当日15:30までにauレバナス購入。余力不足・休場時は無理に注文せず再計算。未約定注文の重複禁止。</p>
-<p>住宅資金は6か月前から確保。NISA予約・住宅資金・生活防衛資金は運用残高から除外。<a href="https://github.com/smsmsm-eng/rt3-monitor/blob/main/RULES-v6.md" target="_blank" rel="noopener noreferrer">正式記録</a></p></div></details><script src="rt3.js?v=6-20261230f"></script></body></html>
+<p>住宅資金は6か月前から確保。NISA予約・住宅資金・生活防衛資金は運用残高から除外。<a href="https://github.com/smsmsm-eng/rt3-monitor/blob/main/RULES-v6.md" target="_blank" rel="noopener noreferrer">正式記録</a></p></div></details><script src="rt3.js?v=6-20261230g"></script></body></html>
