@@ -1,4 +1,4 @@
-name: RT3 v5 market update and Pages deploy
+name: N-Guard 2X v6 market update and Pages deploy
 on:
   workflow_dispatch:
   push:
@@ -15,7 +15,8 @@ on:
   schedule:
     - cron: '23 21 * * 1-5'
     - cron: '37 22 * * 1-5'
-    - cron: '17 0,1,2,3 * * 2-6'
+    - cron: '17 0,1,2 * * 2-6'
+    - cron: '17 3 * * 2-6'
 permissions:
   contents: write
   pages: write
@@ -26,6 +27,8 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    outputs:
+      delayed: ${{ steps.refresh.outputs.delayed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,9 +39,12 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies
         if: github.event_name != 'push' || contains(github.event.head_commit.message, '[refresh-market]')
-        run: pip install pandas yfinance
+        run: pip install pandas yfinance lxml exchange-calendars
       - name: Fetch and commit market data
         if: github.event_name != 'push' || contains(github.event.head_commit.message, '[refresh-market]')
+        id: refresh
+        env:
+          EARLY: ${{ github.event_name == 'schedule' && github.event.schedule != '17 3 * * 2-6' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -47,32 +53,48 @@ jobs:
           for attempt in 1 2 3; do
             git fetch origin refs/heads/main
             git reset --hard FETCH_HEAD
-            if ! python update_market.py; then sleep $((attempt*15)); continue; fi
+            rc=0
+            python update_market.py || rc=$?
+            if (( rc != 0 )); then
+              if (( rc != 75 )); then hard_error=1; fi
+              if (( attempt < 3 )); then sleep $((attempt*15)); continue; fi
+              if [[ "$EARLY" == true && "$rc" == 75 && -z "${hard_error:-}" ]]; then
+                echo "::warning::Waiting for matching daily closes. Keeping published data."
+                echo "delayed=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              exit "$rc"
+            fi
             git add market.json
             if git diff --cached --quiet; then exit 0; fi
-            git commit -m 'Update RT3 market data'
+            git commit -m 'Update N-Guard 2X market data'
             if git push origin HEAD:refs/heads/main; then exit 0; fi
+            hard_error=1
             sleep $((attempt*5))
           done
           exit 1
-      - name: Check v5 application and rule tests
+      - name: Check v6 application and rule tests
         run: |
           node --check rt3.js
           node test-current.cjs
           node cap-check.cjs
       - name: Prepare public site (allowlist only)
+        if: steps.refresh.outputs.delayed != 'true'
         run: |
           mkdir -p _site
           cp index.html rt3.js sw.js market.json app.webmanifest ng32.png ng180.png ng192.png ng512.png _site/
           touch _site/.nojekyll
       - name: Configure GitHub Pages
+        if: steps.refresh.outputs.delayed != 'true'
         uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
+        if: steps.refresh.outputs.delayed != 'true'
         with:
           path: _site
           name: github-pages-${{ github.run_attempt }}
   deploy:
     needs: update
+    if: needs.update.outputs.delayed != 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

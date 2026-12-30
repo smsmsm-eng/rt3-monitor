@@ -69,8 +69,44 @@ for key,ticker in [('SPX','^GSPC'),('NDX','^NDX'),('QLD','QLD')]:
     market[key]=[[str(d.date()),float(v)] for d,v in x.items()]
 old_data = json.loads(Path('market.json').read_text())
 old_data = old_data.get('market') or old_data
-if len({v[-1][0] for v in market.values()}) != 1 or any(v[-1][0] < old_data[k][-1][0] for k,v in market.items()):
-    raise RuntimeError('Incomplete or regressing daily prices; retry')
+def complete_qld(data, sessions):
+    import math
+    rows = data['QLD']
+    anchor, price = rows[-1]
+    missing = [day for day in sessions if day > anchor]
+    if not missing or anchor not in sessions or len(missing) > 5:
+        return
+    req = urllib.request.Request('https://stockanalysis.com/etf/qld/history/',
+                                 headers={'User-Agent':'Mozilla/5.0'})
+    with urllib.request.urlopen(req, timeout=15) as response:
+        table = pd.read_html(io.BytesIO(response.read()), flavor='lxml')[0]
+    dates = pd.to_datetime(table['Date'], format='%b %d, %Y').dt.strftime('%Y-%m-%d')
+    prices = dict(zip(dates, table['Adj. Close'].astype(float)))
+    if len(prices) != len(dates) or max(prices) != missing[-1]:
+        return
+    if not all(math.isfinite(prices.get(d, 0)) and prices.get(d, 0)>0 for d in [anchor]+missing):
+        return
+    if abs(prices[anchor] - price) > 0.011:
+        print('::warning::QLD adjusted price overlap mismatch')
+        return
+    rows.extend([[d, prices[d]] for d in missing])
+    print('QLD adjusted closes from Stock Analysis:', missing)
+
+import exchange_calendars as xcals
+calendar = xcals.get_calendar('XNYS')
+expected = calendar.date_to_session(target.isoformat(), direction='previous').date().isoformat()
+sessions = calendar.sessions_in_range(target-dt.timedelta(days=20), expected).strftime('%Y-%m-%d').tolist()
+if market['SPX'][-1][0] == market['NDX'][-1][0] == expected and market['QLD'][-1][0] < expected:
+    try:
+        complete_qld(market, sessions)
+    except (OSError, ValueError, KeyError, IndexError, ImportError) as exc:
+        print('::warning::QLD secondary source unavailable', type(exc).__name__)
+latest = {k:v[-1][0] for k,v in market.items()}
+if any(day < old_data[k][-1][0] or day > expected for k,day in latest.items()):
+    raise RuntimeError(f'Regressing or unexpected prices: {latest}, expected {expected}')
+if any(day != expected for day in latest.values()):
+    print('Waiting for daily prices', latest, 'expected', expected)
+    raise SystemExit(75)
 url='https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF&cosd=1990-01-01'
 try:
     with urllib.request.urlopen(url,timeout=20) as r: f=pd.read_csv(io.BytesIO(r.read()))
