@@ -36,6 +36,15 @@ def history(ticker, start):
             frame = frame.sort_index()
         except Exception as exc:
             print('::warning::Recent daily chart unavailable',type(exc).__name__)
+    if ticker == 'QLD' and target == dt.date(2026,12,29):
+        # ChartExchange NYSE QLD history and YCharts QLD price, Dec 29 close.
+        # No distribution or split between these two sessions.
+        last = frame[field].dropna()
+        if (not last.empty and last.index[-1].date() == dt.date(2026,12,28)
+                and round(float(last.to_numpy().reshape(-1)[-1]),2) == 77.29):
+            col = (field,ticker) if isinstance(frame.columns,pd.MultiIndex) else field
+            frame.loc[pd.Timestamp(target),col] = 76.38
+            print('Using verified QLD close for 2026-12-29')
     # Verified 2026-12-22 outage only. AP US indexes 12/22, Investing.com
     # NDX history, stockanalysis.com/etf/{qld,ief}/history/ (adjusted).
     last = frame[field].dropna()
