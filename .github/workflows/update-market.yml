@@ -15,7 +15,7 @@ on:
   schedule:
     - cron: '23 21 * * 1-5'
     - cron: '37 22 * * 1-5'
-    - cron: '17 0,3 * * 2-6'
+    - cron: '17 0,1,2,3 * * 2-6'
 permissions:
   contents: write
   pages: write
@@ -31,14 +31,14 @@ jobs:
         with:
           ref: main
       - uses: actions/setup-python@v5
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[refresh-market]')
         with:
           python-version: '3.12'
       - name: Install dependencies
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[refresh-market]')
         run: pip install pandas yfinance
       - name: Fetch and commit market data
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[refresh-market]')
         shell: bash
         run: |
           set -euo pipefail
