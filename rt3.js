@@ -177,13 +177,16 @@ function boot(){
  text('reason','');
  if(!a){text('status','月末データを更新中です。CPIと取引日を確認後に再判定します。');return}
  const late=x.phase==='late',t=targets(a,z,late);
- row(d,'インフレ条件',a.hits+' / 3か月','月末にCPI前年比3%以上（高インフレ）かつSPXが200DMA以上（株高）');
- for(const r of a.recent){
- row(d,r.d.slice(0,7)+' 月末',r.hit?'該当':'非該当');
+ const monthly=document.createElement('div');
+ monthly.className='tile';monthly.style.gridColumn='1 / -1';monthly.style.textAlign='left';
+ tiles.append(monthly);
+ row(monthly,'インフレ条件',a.hits+' / 3か月','月末にCPI前年比3%以上（高インフレ）かつSPXが200DMA以上（株高）');
+ for(const r of [...a.recent].reverse()){
+ row(monthly,r.d.slice(0,7)+' 月末',r.hit?'該当':'非該当');
  const p=document.createElement('p');p.className='muted';
  for(const [label,c] of [[r.date+' CPI前年比 '+r.v.toFixed(2)+'%'+(r.v>=3?'（高インフレ）':'（3%未満）'),r.v>=3?'#baa5ff':'#c4d3e6'],[r.above?'SPX 200DMA以上（株高）':'SPX 200DMA未満（株安）',r.above?'#50efa6':'#ff8585']]){
  const line=document.createElement('span');line.style.display='block';line.style.color=c;line.textContent=label;p.append(line)}
- d.append(p)}
+ monthly.append(p)}
  row(d,z.position?'通常運用':'レバナス退避中','利確 '+a.count+'回');
  if(!t){text('status','開始日の退避先データを確認中');return}
  if(!['form','late'].includes(x.phase)||!late&&x.net>=20000){text('status','設定で形成期・保全期を選択してください');edit('運用段階を設定','phase');return}
