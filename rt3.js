@@ -82,7 +82,7 @@ function adaptive(m,h,ql){
  return {recent,hits:recent.filter(r=>r.hit).length,count};
 }
 function targets(a,z,late){
- const w=late?.5:1, power=w*a.hits/5, risk=w-power;
+ const w=late?.5:1, power=a.hits>=2?w*0.6:0, risk=w-power;
  const dest=z.position===0?z.retreat?.dest:'normal';
  if(!['normal','cash','bond'].includes(dest))return null;
  const lev=dest==='normal'?risk*(2/3)**a.count:0;
@@ -180,7 +180,7 @@ function boot(){
  const monthly=document.createElement('div');
  monthly.className='tile';monthly.style.gridColumn='1 / -1';monthly.style.textAlign='left';
  tiles.append(monthly);
- row(monthly,'インフレ条件',a.hits+' / 3か月','月末にCPI前年比3%以上（高インフレ）かつSPXが200DMA以上（株高）');
+ row(monthly,'インフレ条件',a.hits+' / 3か月','2か月以上でSBIパワーを組入れ｜'+(a.hits>=2?'形成期60%・保全期30%':'両期とも0%')+'。月末にCPI前年比3%以上かつSPXが200DMA以上で該当。');
  const hitColor=hit=>hit?'#ff8585':'#72c5ff';
  for(const r of [...a.recent].reverse()){
  row(monthly,r.d.slice(0,7)+' 月末',r.hit?'該当':'非該当');
