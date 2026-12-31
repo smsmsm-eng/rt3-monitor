@@ -181,7 +181,7 @@ function boot(){
  for(const r of a.recent){
  row(d,r.d.slice(0,7)+' 月末',r.hit?'該当':'非該当');
  const p=document.createElement('p');p.className='muted';
- for(const [label,c] of [[r.date+' CPI前年比 '+r.v.toFixed(2)+'%'+(r.v>=3?'（高インフレ）':'（3%未満）'),r.v>=3?'#ffae63':'#c4d3e6'],[r.above?'SPX 200DMA以上（株高）':'SPX 200DMA未満（株安）',r.above?'#50efa6':'#ff8585']]){
+ for(const [label,c] of [[r.date+' CPI前年比 '+r.v.toFixed(2)+'%'+(r.v>=3?'（高インフレ）':'（3%未満）'),r.v>=3?'#baa5ff':'#c4d3e6'],[r.above?'SPX 200DMA以上（株高）':'SPX 200DMA未満（株安）',r.above?'#50efa6':'#ff8585']]){
  const line=document.createElement('span');line.style.display='block';line.style.color=c;line.textContent=label;p.append(line)}
  d.append(p)}
  row(d,z.position?'通常運用':'レバナス退避中','利確 '+a.count+'回');
