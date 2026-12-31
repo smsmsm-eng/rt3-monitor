@@ -181,11 +181,13 @@ function boot(){
  monthly.className='tile';monthly.style.gridColumn='1 / -1';monthly.style.textAlign='left';
  tiles.append(monthly);
  row(monthly,'インフレ条件',a.hits+' / 3か月','月末にCPI前年比3%以上（高インフレ）かつSPXが200DMA以上（株高）');
+ const hitColor=hit=>hit?'#ff8585':'#72c5ff';
  for(const r of [...a.recent].reverse()){
  row(monthly,r.d.slice(0,7)+' 月末',r.hit?'該当':'非該当');
+ monthly.lastElementChild.lastElementChild.style.color=hitColor(r.hit);
  const p=document.createElement('p');p.className='muted';
- for(const [label,c] of [[r.date+' CPI前年比 '+r.v.toFixed(2)+'%'+(r.v>=3?'（高インフレ）':'（3%未満）'),r.v>=3?'#baa5ff':'#c4d3e6'],[r.above?'SPX 200DMA以上（株高）':'SPX 200DMA未満（株安）',r.above?'#50efa6':'#ff8585']]){
- const line=document.createElement('span');line.style.display='block';line.style.color=c;line.textContent=label;p.append(line)}
+ for(const [label,c] of [[r.date+' CPI前年比 '+r.v.toFixed(2)+'%'+(r.v>=3?'（高インフレ）':'（3%未満）'),hitColor(r.v>=3)],[r.above?'SPX 200DMA以上（株高）':'SPX 200DMA未満（株安）',hitColor(r.above)]]){
+ const line=document.createElement('span');line.style.display='block';line.style.color=c;line.textContent=(c===hitColor(true)?'該当　':'非該当　')+label;p.append(line)}
  monthly.append(p)}
  row(d,z.position?'通常運用':'レバナス退避中','利確 '+a.count+'回');
  if(!t){text('status','開始日の退避先データを確認中');return}
