@@ -193,6 +193,6 @@ for month in months[-5:]:
     if eligible and (pd.Timestamp(month+'-01')-pd.Timestamp(eligible[-1][0]+'-01')).days<=63:
         fixed.setdefault(month,eligible[-1])
 market['FIXED'] = {k:fixed[k] for k in sorted(fixed)[-6:]}
-print('Validated series dates:', {k:v[-1][0] for k,v in market.items() if v})
+print('Validated series dates:', {k:v[-1][0] for k,v in market.items() if isinstance(v,list) and v})
 Path('market.json.tmp').write_text(json.dumps(market,separators=(',',':'),allow_nan=False))
 Path('market.json.tmp').replace('market.json')
