@@ -1,4 +1,4 @@
-name: N-Guard 2X v6 market update and Pages deploy
+name: N-Guard 2X Adaptive v7 market update and Pages deploy
 on:
   workflow_dispatch:
   push:
@@ -73,7 +73,7 @@ jobs:
             sleep $((attempt*5))
           done
           exit 1
-      - name: Check v6 application and rule tests
+      - name: Check v7 application and rule tests
         run: |
           node --check rt3.js
           node test-current.cjs

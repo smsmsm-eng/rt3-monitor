@@ -1,23 +1,15 @@
-const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs')
-const ctx={};vm.runInNewContext(fs.readFileSync('rt3.js','utf8').split('function boot()')[0],ctx)
-const plan=(x={},z={},q={})=>ctx.dailyPlan({lev:65,bond:35,cash:0,profit:0,bondCash:0,trade:'normal',phase:'late',trim:'done',legacyOK:true,costL:65,...x},{position:1,...z},{dev:0,...q})
-assert.equal(plan().lines[0].amount,15)
-assert.equal(plan({lev:60,bond:40}).lines.length,0)
-assert.equal(plan({lev:60.01,bond:39.99}).status,'保全期上限調整')
-assert.equal(plan({lev:40,bond:60}).lines.length,0)
-assert.equal(plan({phase:'form'}).lines.length,0)
-assert.equal(plan({trade:'pending'}).project,null)
-assert.equal(plan({lev:60,bond:30,cash:10,profit:10}).lines.length,0)
-assert.equal(plan({lev:60,bond:30,cash:10}).project.aLev,60)
-assert.equal(plan({cash:4}).lines[0].amount,13)
-assert.equal(plan({gain:'yes',costL:50},{},{trigger:true}).lines[0].amount,65/3)
-assert.equal(plan({},{position:0,retreat:{dest:'bond'}}).lines[0].amount,65)
-for(const dest of ['cash','bond'])assert.equal(plan({trade:'retreated',lev:0,bond:0,cash:10},{position:0,retreat:{dest}}).project.aRetCash,10)
-const p=plan({costL:30}).project
-assert(Math.abs(p.aLev/(p.aLev+p.aBond+p.aCash)-.5)<1e-8)
-assert.equal(plan({lev:50,bond:35,cash:15,bondCash:15}).project.aBond,50)
-console.log('cap tests passed')
-
-const dip = dev => plan({lev:40,bond:40,cash:20,profit:20},{},{dev}).project.aLev
-assert.equal(dip(-4),40)
-assert.equal(dip(-5),50)
+const fs=require('fs'),assert=require('assert'),vm=require('vm');
+const ctx={};vm.runInNewContext(fs.readFileSync('rt3.js','utf8').replace(/boot\(\);\s*$/,''),ctx);
+const {targets,orders7}=ctx;
+for(const late of [true,false])for(let hits=0;hits<4;hits++)for(const count of [0,1,4])for(const dest of ['bond','cash','normal']){
+ const t=targets({hits,count},{position:dest==='normal'?1:0,retreat:{dest}},late);
+ assert(Math.abs(t.reduce((a,b)=>a+b)-1)<1e-9);assert(Math.abs(t[1]-hits*(late?.1:.2))<1e-9);
+ if(dest==='cash')assert(t[0]===0&&t[2]===0);
+ if(dest==='bond')assert(t[0]===0&&t[3]<1e-8);
+ if(dest==='normal')assert(Math.abs(t[0]-(late?.5:1)*(1-hits/5)*(2/3)**count)<1e-9);
+}
+let x={lev:40,power:20,bond:40,cash:0,bondCash:0,phase:'late',trade:'normal'},t=[.4,.1,.5,0];
+assert(!orders7(x,t,t,{position:1}).reset);
+assert(orders7({...x,power:21},t,t,{position:1}).reset);
+assert(orders7({...x,phase:'form',lev:80,power:0,bond:0,cash:20},[1,0,0,0],[2/3,0,0,1/3],{position:1}).buy[0]===20);
+console.log('75 checks passed')
