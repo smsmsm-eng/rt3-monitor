@@ -1,5 +1,7 @@
-# N-Guard 2X v6
+# N-Guard 2X Adaptive v7
 
-Current: [N-Guard 2X v6（税引後2億円で保全期・レバナス60%超で50%へ調整・下限なし）](RULES-v6.md). Previous: [v5](RULES-v5.md), [v4](RULES-v4.md). Market monitor only. Personal inputs and contribution plans stay in the browser. No automated trades.
+[現行の運用ルール](RULES-v7.md) ・ [旧版 v6](RULES-v6.md)
+
+米国の終値と月末のインフレ判定から目標配分を表示します。SBIパワーを含む残高は端末内にのみ保存。注文は手動です。受渡を確認してから調整済みの目標を記録してください。
 
 Deployment: public GitHub Pages (generic market data and rules only). Personal holdings and contribution CSVs remain in browser-local storage. [Cloudflare setup](PRIVATE-DEPLOY.md) retained as an optional alternative; not active.

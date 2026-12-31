@@ -169,6 +169,30 @@ if Path('market.json').exists():
         factor = prior[anchor] / fresh[anchor]
         fresh = {d: v * factor for d, v in fresh.items()}
     market['BOND'] = sorted({**fresh, **prior}.items())
+# Maintain a dated CPI history. Use only completed months in the client.
+prev = json.loads(Path('market.json').read_text()) if Path('market.json').exists() else {}
+cpi = {"2026-01":2.3912014,"2026-02":2.4340041,"2026-03":3.2859578,"2026-04":3.7792458,"2026-05":4.1666147,"2026-06":3.4635307,"2026-07":3.3038561,"2026-08":3.3530163,"2026-09":3.7172508,"2026-11":3.7325072}
+cpi.update(prev.get('CPI', []))
+try:
+    with urllib.request.urlopen('https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=2024-01-01',timeout=20) as response:
+        ix = pd.read_csv(response,index_col=0,parse_dates=True).iloc[:,0].asfreq('MS')
+    for date, value in (100*ix.pct_change(12,fill_method=None)).dropna().items():
+        if -100 < value < 100:
+            cpi[date.strftime('%Y-%m')] = round(float(value),7)
+except Exception as err:
+    print('::warning::Using cached CPI history',type(err).__name__)
+market['CPI'] = sorted(cpi.items())
+last_day = market['SPX'][-1][0]
+next_day = calendar.next_session(last_day).date().isoformat()
+market['NEXT'] = [[last_day,next_day]]
+# Keep the CPI value known at each close even if FRED later revises the series.
+fixed = dict(prev.get('FIXED',{}))
+months = sorted({date[:7] for date,_ in market['SPX'] if date[:7] < next_day[:7]})
+for month in months[-5:]:
+    eligible = [pair for pair in market['CPI'] if pair[0] < month]
+    if eligible and (pd.Timestamp(month+'-01')-pd.Timestamp(eligible[-1][0]+'-01')).days<=63:
+        fixed.setdefault(month,eligible[-1])
+market['FIXED'] = {k:fixed[k] for k in sorted(fixed)[-6:]}
 print('Validated series dates:', {k:v[-1][0] for k,v in market.items() if v})
 Path('market.json.tmp').write_text(json.dumps(market,separators=(',',':'),allow_nan=False))
 Path('market.json.tmp').replace('market.json')
