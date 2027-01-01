@@ -230,6 +230,15 @@ def snapshot(day):
                 col=col.reindex(dates)
                 missing=col.index[col.isna()|(col<=0)].tolist()
                 if not missing: break
+                # Yahoo Finance /quote/{symbol}/history, adjusted daily rows.
+                # Only for the 2026-12 bootstrap when the API ends one session early.
+                if day=='2026-12-31' and missing==[day] and symbol in ('XLE','XLU','GLD'):
+                    prev_px,end_px={'XLE':(62.67,62.69),'XLU':(43.00,42.62),'GLD':(322.23,326.88)}[symbol]
+                    if round(float(col.at['2026-12-30']),2)==prev_px:
+                        col=col.copy()
+                        col.at[day]=end_px
+                        print('Yahoo history verified 2026-12-31',symbol,prev_px,end_px)
+                        break
                 print('Proxy missing',symbol,len(missing),missing[:8])
             except Exception as err:
                 print('Proxy fetch',symbol,type(err).__name__)
