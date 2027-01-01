@@ -193,6 +193,43 @@ for month in months[-5:]:
     if eligible and (pd.Timestamp(month+'-01')-pd.Timestamp(eligible[-1][0]+'-01')).days<=63:
         fixed.setdefault(month,eligible[-1])
 market['FIXED'] = {k:fixed[k] for k in sorted(fixed)[-6:]}
+# Month-end snapshot. Use one coherent, adjusted 200-session window.
+def proxy_scores(prices):
+    import math
+    if len(prices)!=200 or not all(math.isfinite(x) and x>0 for row in prices for x in row):
+        raise ValueError("incomplete proxy window")
+    p=[1.]
+    g=[1.]
+    for (e,u,b,f),(E,U,B,F) in zip(prices,prices[1:]):
+        p.append(p[-1]*((E/e+U/u)/2-.004499/252)*(F/f))
+        g.append(g[-1]*(B/b+.002162/252)*(F/f))
+    return [100*(v[-1]/(math.fsum(v)/200)-1) for v in (p,g)]
+
+def snapshot(day):
+    dates=calendar.sessions_in_range(pd.Timestamp(day)-pd.Timedelta(days=360),day)[-200:].strftime('%Y-%m-%d').tolist()
+    if len(dates)!=200 or dates[-1]!=day:
+        raise ValueError("XNYS dates")
+    columns=[]
+    for symbol in ('XLE','XLU','GLD','JPY=X'):
+        df=yf.download(symbol,start=dates[0],end=(pd.Timestamp(day)+pd.Timedelta(days=1)).date().isoformat(),
+                       auto_adjust=False,progress=False,threads=False,timeout=15)
+        col=df['Close' if symbol=='JPY=X' else 'Adj Close']
+        if isinstance(col,pd.DataFrame): col=col.iloc[:,0]
+        col.index=col.index.strftime('%Y-%m-%d')
+        columns.append(col.reindex(dates).to_numpy(dtype=float))
+    return list(map(float,proxy_scores(list(zip(*columns)))))
+
+saved=dict(prev.get('MA200_7a',{}))
+closed=[d for (d,_),(n,_) in zip(market['SPX'],market['SPX'][1:]+[[next_day,0]]) if d[:7]!=n[:7]]
+asof=closed[-1]
+if asof not in saved:
+    try:
+        saved[asof]=snapshot(asof)
+        print('200DMA snapshot',asof,saved[asof])
+    except Exception as exc:
+        print('::warning::Inflation selection pending',asof,type(exc).__name__,str(exc)[:100])
+market['MA200_7a']={d:saved[d] for d in sorted(saved)[-24:]}
+
 print('Validated series dates:', {k:v[-1][0] for k,v in market.items() if isinstance(v,list) and v})
 Path('market.json.tmp').write_text(json.dumps(market,separators=(',',':'),allow_nan=False))
 Path('market.json.tmp').replace('market.json')

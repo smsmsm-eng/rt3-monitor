@@ -2,7 +2,7 @@
 
 [現行の運用ルール](RULES-v7.md)
 
-米国の終値と月末のインフレ判定から目標配分を表示します。SBIパワーを含む残高は端末内にのみ保存。注文は手動です。受渡を確認してから調整済みの目標を記録してください。
+米国の終値と月末のインフレ判定から目標配分を表示します。インフレ枠は月末の円建て200日線乖離率でSBIパワー・金・円から選択。金を含む残高は端末内にのみ保存。注文は手動です。受渡を確認してから調整済みの目標を記録してください。
 
 Deployment: public GitHub Pages (generic market data and rules only). Personal holdings and contribution CSVs remain in browser-local storage. [Cloudflare setup](PRIVATE-DEPLOY.md) retained as an optional alternative; not active.
 

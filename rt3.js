@@ -79,26 +79,35 @@ function adaptive(m,h,ql){
  }
  const recent=trail.slice(-3);
  if(!known||recent.length!==3)return null;
- return {recent,hits:recent.filter(r=>r.hit).length,count};
+ const scores=m.MA200_7a?.[recent[2].d];
+ return {recent,scores,hits:recent.filter(r=>r.hit).length,count};
+}
+function selectSlot(scores,prior){
+ if(!Array.isArray(scores)||scores.length!==2||!scores.every(Number.isFinite))return 'pending';
+ const [p,g]=scores;
+ if(Math.max(p,g)<0)return 'cash';
+ return g>p||g===p&&prior==='gold'?'gold':'power';
 }
 function targets(a,z,late){
- const w=late?.5:1, power=a.hits>=2?w*0.6:0, risk=w-power;
+ const w=late?.5:1, slot=a.hits>=2?w*0.6:0, risk=w-slot;
+ const power=a.choice==='power'?slot:0,gold=a.choice==='gold'?slot:0;
  const dest=z.position===0?z.retreat?.dest:'normal';
  if(!['normal','cash','bond'].includes(dest))return null;
  const lev=dest==='normal'?risk*(2/3)**a.count:0;
  const bond=dest==='cash'?0:1-w+(dest==='bond'?risk:0);
- return [lev,power,bond,Math.max(0,1-lev-power-bond)];
+ return [lev,power,bond,gold,Math.max(0,1-lev-slot-bond)+(slot-power-gold)];
 }
-function orders7(x,t,prev,z){
- const held=[x.lev,x.power,x.bond],total=held.reduce((s,n)=>s+n,x.cash);
- const reset=x.phase==='late'&&(x.trim==='yes'||x.lev+x.power>total*.60);
+function orders7(x,t,prev,z,pending=false){
+ const held=[x.lev,x.power,x.bond,x.gold],total=held.reduce((s,n)=>s+n,x.cash);
+ const reset=x.phase==='late'&&(x.trim==='yes'||x.lev+x.power+x.gold>total*.60);
  const change=held.map((n,i)=>reset||!prev||x.trade==='first'||Math.abs(t[i]-prev[i])>1e-9);
  const add=z.position?x.bondCash:0,park=z.position?0:x.bondCash;
- const gaps=held.map((n,i)=>total*t[i]-n);
+ const gaps=held.map((n,i)=>pending&&(i===1||i===3)?0:total*t[i]-n);
  const sell=gaps.map((d,i)=>change[i]?Math.max(0,-d):0);
  const need=gaps.map((d,i)=>change[i]||add>0?Math.max(0,d):0);
  const sum=need.reduce((s,n)=>s+n,0);
- const available=Math.max(0,Math.min(x.cash-park,change.some(Boolean)?x.cash:add));
+ const reserve=pending?Math.max(0,total*(x.phase==='late'?.3:.6)-x.power-x.gold):0;
+ const available=Math.max(0,Math.min(x.cash-park-reserve,change.some(Boolean)?x.cash:add));
  const buy=need.map(n=>sum?n*Math.min(1,available/sum):0);
  return {sell,buy,reset,total,change};
 }
@@ -122,8 +131,8 @@ function migrateDaily(d){
 function boot(){
  const $=id=>document.getElementById(id),key='rt3.monitor.daily.v1',oldKey='rt3.monitor.input.v11',money=x=>Number.isFinite(x)?x.toLocaleString('ja-JP',{maximumFractionDigits:2})+'万円':'未入力',pct=x=>Number.isFinite(x)?(x>=0?'+':'')+x.toFixed(2)+'%':'不明';
  const text=(id,v)=>{const el=$(id);el.textContent=v;if(id==='status'){el.style.whiteSpace='pre-line';el.style.color='#fff';el.style.background='#092044'}};
- const ids=['net','lev','power','bond','cash','profit','bondCash','trade','phase','legacyOK','trim','gain','costL','costB','houseHold'];
- const numbers=['net','lev','power','bond','cash','profit','bondCash','costL','costB'];const checks=['legacyOK','houseHold'];
+ const ids=['net','lev','power','bond','gold','cash','profit','bondCash','trade','phase','legacyOK','trim','gain','costL','costB','houseHold'];
+ const numbers=['net','lev','power','bond','gold','cash','profit','bondCash','costL','costB'];const checks=['legacyOK','houseHold'];
  let confirmed=null,model=null,ready=false,latest=null,cutoff='',phaseLocked=false,gainDay='',refreshing=false;
  function num(k){const v=$(k).value.trim();return v!==''&&Number.isFinite(+v)&&+v>=0?+v:null}
  function amounts(){const x={};for(const k of ids)x[k]=numbers.includes(k)?num(k):checks.includes(k)?$(k).checked:$(k).value;if(gainDay!==latest?.d)x.gain='?';return x;}
@@ -131,7 +140,13 @@ function boot(){
  function save(){if(!$('save').checked)return;try{const values=Object.fromEntries(ids.map(k=>[k,checks.includes(k)?$(k).checked:$(k).value]));localStorage.setItem(key,JSON.stringify({values,phaseLocked,gainDay,period:$('period').value,productVersion:7,confirmed}));text('saved','保存済み');}catch{text('saved','端末内保存に失敗しました。');}}
  function restore(){try{const raw=localStorage.getItem(key);let d;if(raw){d=JSON.parse(raw);}else{const old=localStorage.getItem(oldKey);if(!old)return;const o=JSON.parse(old);d={values:migrateDaily(o),phaseLocked:o.phaseLocked,gainDay:o.gainDay,period:o.period};$('settings').open=true;}
  for(const k of ids){if(checks.includes(k))$(k).checked=d.values?.[k]===true;else if(typeof d.values?.[k]==='string')$(k).value=d.values[k];}
- if(d.productVersion===7&&Array.isArray(d.confirmed)&&d.confirmed.length===4&&d.confirmed.every(Number.isFinite))confirmed=d.confirmed; if(d.productVersion!==7){$('legacyOK').checked=false;$('settings').open=true;$('bondCash').value='';text('migration','v7へ残高を引き継ぎました。SBIパワーと未配分の新規積立を入力してください。保有なしは0です。');}
+ if(d.productVersion===7&&Array.isArray(d.confirmed)&&[4,5].includes(d.confirmed.length)&&d.confirmed.every(Number.isFinite)){
+ confirmed=d.confirmed.slice();if(confirmed.length===4)confirmed.splice(3,0,0);
+ }
+ if(!Object.hasOwn(d.values||{},'gold')){
+ $('gold').value='0';$('legacyOK').checked=false;$('settings').open=true;
+ text('migration','200日線版へ移行しました。金の残高を確認し、商品確認欄にチェックしてください。');
+ } if(d.productVersion!==7){$('legacyOK').checked=false;$('settings').open=true;$('bondCash').value='';text('migration','v7へ残高を引き継ぎました。SBIパワー・金と未配分の新規積立を入力してください。保有なしは0です。');}
   const prior=d.values||{};if(!Object.prototype.hasOwnProperty.call(prior,'houseHold')&&prior.houseDate&&Number(prior.houseNeed)>Number(prior.houseReserve)&&new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'})>=subtractMonths(prior.houseDate,6))$('houseHold').checked=true;
  phaseLocked=d.phaseLocked===true||$('phase').value==='late';if(phaseLocked)$('phase').value='late';gainDay=d.gainDay||'';if([...$('period').options].some(o=>o.value===d.period))$('period').value=d.period;$('save').checked=true;
  }catch{text('migration','残高を再入力してください。');}}
@@ -139,20 +154,20 @@ function boot(){
  function displayAlloc(parent,parts,note=''){
  parent.replaceChildren();const valid=parts.every(x=>Number.isFinite(x[1])&&x[1]>=0),sum=valid?parts.reduce((s,x)=>s+x[1],0):0;
  const bar=document.createElement('div');bar.className='allocbar';bar.setAttribute('role','img');bar.setAttribute('aria-label',valid&&sum>0?parts.map(([n,v])=>n+' '+(100*v/sum).toFixed(1)+'%').join('、'):'残高未入力または0');
- if(valid&&sum>0){for(const [name,v,c] of parts)if(v>0){const s=document.createElement('span');s.style.width=100*v/sum+'%';s.style.background=c;s.title=name;const ratio=v/sum,label=ratio>=.33?name.replace('（米国債）',''):name==='運用現金'?'現金':name.startsWith('2016')?'2016':name==='SBIパワー'?'パワー':'レバナス';
+ if(valid&&sum>0){for(const [name,v,c] of parts)if(v>0){const s=document.createElement('span');s.style.width=100*v/sum+'%';s.style.background=c;s.title=name;const ratio=v/sum,label=ratio>=.33?name.replace('（米国債）',''):name==='運用現金'?'現金':name.startsWith('2016')?'2016':name==='SBIパワー'?'パワー':name==='金'?'金':'レバナス';
  s.textContent=ratio>=.24?label+'\n'+(100*ratio).toFixed(0)+'%':ratio>=.15?(100*ratio).toFixed(0)+'%':'';bar.append(s)}}else{const s=document.createElement('span');s.className='emptybar';s.textContent=valid?'残高0':'残高確認待ち';bar.append(s)}parent.append(bar);
  const table=document.createElement('div');table.className='allocvalues';
  for(const [name,v,c] of parts){const item=document.createElement('div'),n=document.createElement('small'),dot=document.createElement('i'),p=document.createElement('strong'),m=document.createElement('span');dot.style.background=c;n.append(dot,name);p.textContent=valid&&sum>0?(100*v/sum).toFixed(1)+'%':'—';m.textContent=money(v);item.append(n,p,m);table.append(item)}parent.append(table);
  const caption=document.createElement('p');caption.className='muted allocnote';caption.textContent=(valid?'合計 '+money(sum):'')+(note?(valid?' ／ ':'')+note:'');parent.append(caption);
  }
- const parts=(l,p,b,c)=>[['auレバナス',l,'#28dbff'],['SBIパワー',p,'#50efa6'],['2016（米国債）',b,'#ffca28'],['運用現金',c,'#cc98ff']];
+ const parts=(l,p,b,g,c)=>[['auレバナス',l,'#28dbff'],['SBIパワー',p,'#50efa6'],['2016（米国債）',b,'#ffa287'],['金',g,'#ffda55'],['運用現金',c,'#cc98ff']];
  function render(){const x=amounts(),z=latest,q=model?.ql.at(-1);
  $('gainBox').hidden=true;
- text('phaseNotice',x.phase==='late'?'保全期｜レバナス＋SBIパワーが60%超で目標へ調整。下限なし。形成期には戻りません。':x.net>=20000?'税引後2億円に到達。設定で保全期を選び、移行調整の状況を確認してください。退避中は退避を優先。':'税引後総金融資産が一度でも2億円に達したら、設定で保全期に変更してください。');
+ text('phaseNotice',x.phase==='late'?'保全期｜レバナス＋SBIパワー＋金が60%超で目標へ調整。下限なし。形成期には戻りません。':x.net>=20000?'税引後2億円に到達。設定で保全期を選び、移行調整の状況を確認してください。退避中は退避を優先。':'税引後総金融資産が一度でも2億円に達したら、設定で保全期に変更してください。');
  $('trimBox').hidden=x.phase!=='late';$('phase').disabled=phaseLocked;
  $('cashDetails').open=$('cashDetails').open||!!(x.profit||x.bondCash);
 
- displayAlloc($('actual'),parts(x.lev,x.power,x.bond,x.cash));
+ displayAlloc($('actual'),parts(x.lev,x.power,x.bond,x.gold,x.cash));
  const tiles=$('tiles');tiles.replaceChildren();
  $('bondDecision').style.whiteSpace='pre-line';
  text('bondDecision',(ready?'':refreshing?'更新中・参考 ':'参考・注文保留 ')+bondText(z));
@@ -176,11 +191,20 @@ function boot(){
  const a=model.adaptive;
  text('reason','');
  if(!a){text('status','月末データを更新中です。CPIと取引日を確認後に再判定します。');return}
- const late=x.phase==='late',t=targets(a,z,late);
+ const late=x.phase==='late';
+ const prior=confirmed?.[3]>0||(!confirmed&&x.gold>0&&!x.power)?'gold':'power';
+ const choice=a.hits>=2?selectSlot(a.scores,prior):'off';
+ const pending=choice==='pending';
+ const t=targets({...a,choice},z,late);
  const monthly=document.createElement('div');
  monthly.className='tile';monthly.style.gridColumn='1 / -1';monthly.style.textAlign='left';
  tiles.append(monthly);
- row(monthly,'インフレ条件',a.hits+' / 3か月','2か月以上でSBIパワーを組入れ｜'+(a.hits>=2?'形成期60%・保全期30%':'両期とも0%')+'。月末にCPI前年比3%以上かつSPXが200DMA以上で該当。');
+ const choiceName={off:'枠なし',cash:'円で待機',power:'SBIパワー',gold:'金（ヘッジなし）',pending:'商品選択を保留'};
+ row(monthly,'インフレ枠',choiceName[choice],a.recent[2].d+' 米国月末 ／ '+a.hits+'か月該当 ／ 枠 '+(a.hits<2?0:late?30:60)+'%');
+ if(selectSlot(a.scores)!=='pending'){
+  row(monthly,'パワー 200日乖離',pct(a.scores[0]));
+  row(monthly,'金 200日乖離',pct(a.scores[1]),'円建て代理指数。両方マイナスなら円。丸め前の値で比較。');
+ }else row(monthly,'200日線データ未確定',null,pending?'保有中の枠は維持。新設分は円で待機。レバナスの退避・復帰は独立して判定します。':'枠が無効のため選択不要です。');
  const hitColor=hit=>hit?'#ff8585':'#72c5ff';
  for(const r of [...a.recent].reverse()){
  row(monthly,r.d.slice(0,7)+' 月末',r.hit?'該当':'非該当');
@@ -193,18 +217,18 @@ function boot(){
  if(!t){text('status','開始日の退避先データを確認中');return}
  if(!['form','late'].includes(x.phase)||!late&&x.net>=20000){text('status','設定で形成期・保全期を選択してください');edit('運用段階を設定','phase');return}
  project.parentElement.hidden=false;
- const values=[x.lev,x.power,x.bond,x.cash],sum=values.every(Number.isFinite)?values.reduce((s,n)=>s+n,0):0;
- displayAlloc(project,parts(...t.map(n=>(sum||100)*n)),sum?'入力残高での目標額':'100万円換算の例');
- const names=['auレバナス','SBIパワー','2016','円'];
- text('reason','目標　'+t.map((n,i)=>names[i]+' '+(100*n).toFixed(1)+'%').join(' ／ '));
+ const values=[x.lev,x.power,x.bond,x.gold,x.cash],sum=values.every(Number.isFinite)?values.reduce((s,n)=>s+n,0):0;
+ if(pending)project.parentElement.hidden=true;else displayAlloc(project,parts(...t.map(n=>(sum||100)*n)),sum?'入力残高での目標額':'100万円換算の例');
+ const names=['auレバナス','SBIパワー','2016','金','円'];
+ text('reason',pending?'インフレ枠のみ保留。既存商品は維持し、新設分は円で待機。':'目標　'+t.map((n,i)=>names[i]+' '+(100*n).toFixed(1)+'%').join(' ／ '));
  if(x.trade==='pending'){text('status','約定・受渡を確認後に残高を更新。追加注文なし');return}
  if(x.houseHold){text('status','住宅資金の確保を優先');return}
- for(const k of ['lev','power','bond','cash','profit','bondCash'])if(!Number.isFinite(x[k])){text('status','残高を入力してください（保有なしは0）');edit('未入力の残高を確認',k);return}
+ for(const k of ['lev','power','bond','gold','cash','profit','bondCash'])if(!Number.isFinite(x[k])){text('status','残高を入力してください（保有なしは0）');edit('未入力の残高を確認',k);return}
  if(!x.legacyOK){text('status','残高を照合し、商品確認欄にチェックしてください');edit('商品を確認','legacyOK');return}
- if(x.trade==='?'||x.trade==='first'&&x.lev+x.power+x.bond>0||x.trade==='retreated'&&x.lev>0){text('status','残高に合う運用状態を選択してください');edit('運用状態を変更','trade');return}
+ if(x.trade==='?'||x.trade==='first'&&x.lev+x.power+x.gold+x.bond>0||x.trade==='retreated'&&x.lev>0){text('status','残高に合う運用状態を選択してください');edit('運用状態を変更','trade');return}
  if(x.profit+x.bondCash>x.cash){text('status','現金の内訳が合計を超えています');edit('現金の内訳','bondCash');return}
  if(late&&x.trim==='?'){text('status','保全期の移行調整が未実施か実施済か選択してください');edit('移行状況','trim');return}
- const plan=orders7(x,t,confirmed,z);
+ const plan=orders7(x,t,confirmed,z,pending);
  if(!plan.total){text('status','運用残高は0円です');return}
  const selling=plan.sell.some(n=>n>0.00005);
  const list=selling?plan.sell:plan.buy;
@@ -217,7 +241,7 @@ function boot(){
  if(plan.reset)row(d,'保全期の目標へ調整',null);
  row(d,'金額は税・費用控除前の概算',null,'発注後は「注文中」を選択。受渡・残高更新後に不足分を再計算します。利確待機分は円残高に含めます。');
  if(selling||list.some(n=>n>0.00005))edit('注文状態を更新','trade');
- if(!confirmed||plan.change.some(Boolean)||x.bondCash>0&&z.position){
+ if(!pending&&(!confirmed||plan.change.some(Boolean)||x.bondCash>0&&z.position)){
  const done=document.createElement('button');done.textContent='約定・受渡済みの目標を記録';
  done.onclick=()=>{if(!confirm('目標への調整が完了し、未約定・受取待ちがなく、残高更新済みですか？ 記録後は次の目標変更まで差額を再注文しません。'))return;confirmed=t;if(z.position)$('bondCash').value='0';if(late)$('trim').value='done';$('trade').value=z.position?'normal':'retreated';save();render()};quick.append(done)}
  }
@@ -309,7 +333,7 @@ function boot(){
  const reuse=model&&previousCutoff===cutoff&&body===previousBody;
  const j=reuse?null:JSON.parse(body);
  let mdl=model;
- if(!reuse){const m=j.market||j;const obj={FIXED:m.FIXED,CPI:m.CPI,NEXT:m.NEXT,BOND:Array.isArray(m.BOND)?m.BOND:[]};for(const k of ['SPX','NDX','QLD','DFF']){if(!Array.isArray(m[k]))throw Error(k);obj[k]=m[k].filter(x=>x[0]<=cutoff);}mdl=calculate(obj);}
+ if(!reuse){const m=j.market||j;const obj={MA200_7a:m.MA200_7a,FIXED:m.FIXED,CPI:m.CPI,NEXT:m.NEXT,BOND:Array.isArray(m.BOND)?m.BOND:[]};for(const k of ['SPX','NDX','QLD','DFF']){if(!Array.isArray(m[k]))throw Error(k);obj[k]=m[k].filter(x=>x[0]<=cutoff);}mdl=calculate(obj);}
  const z=mdl.h.at(-1),q=mdl.ql.at(-1);if(!z||!q)throw Error('missing data');const age=(Date.parse(z.d)-Date.parse(z.ff?.[0]||''))/86400000;return {body,mdl,z,ok:z.d===cutoff&&z.nd?.d===z.d&&q.d===z.d&&Number.isFinite(q.dev)&&z.position!==null&&age>=0&&age<=5};};
  const candidates=[];
  let wake;
