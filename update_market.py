@@ -96,6 +96,13 @@ import exchange_calendars as xcals
 calendar = xcals.get_calendar('XNYS')
 expected = calendar.date_to_session(target.isoformat(), direction='previous').date().isoformat()
 sessions = calendar.sessions_in_range(target-dt.timedelta(days=20), expected).strftime('%Y-%m-%d').tolist()
+# A holiday refresh may temporarily return an older last close.
+# Reuse the entire previously verified series only for the exact required session.
+for key in ('SPX','NDX','QLD'):
+    cached=old_data.get(key,[])
+    if market[key][-1][0]<expected and len(cached)>=200 and cached[-1][0]==expected:
+        print('Retaining verified close history for',key,expected)
+        market[key]=cached
 if market['SPX'][-1][0] == market['NDX'][-1][0] == expected and market['QLD'][-1][0] < expected:
     try:
         complete_qld(market, sessions)
