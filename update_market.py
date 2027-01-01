@@ -217,13 +217,28 @@ def snapshot(day):
     if len(dates)!=200 or dates[-1]!=day:
         raise ValueError("XNYS dates")
     columns=[]
+    bad=[]
     for symbol in ('XLE','XLU','GLD','JPY=X'):
-        df=yf.download(symbol,start=dates[0],end=(pd.Timestamp(day)+pd.Timedelta(days=1)).date().isoformat(),
-                       auto_adjust=False,progress=False,threads=False,timeout=15)
-        col=df['Close' if symbol=='JPY=X' else 'Adj Close']
-        if isinstance(col,pd.DataFrame): col=col.iloc[:,0]
-        col.index=col.index.strftime('%Y-%m-%d')
-        columns.append(col.reindex(dates).to_numpy(dtype=float))
+        field='Close' if symbol=='JPY=X' else 'Adj Close'
+        for opts in ({'start':dates[0],'end':(pd.Timestamp(day)+pd.Timedelta(days=1)).date().isoformat()},
+                     {'period':'1y'}, {'period':'2y'}):
+            try:
+                df=yf.download(symbol,auto_adjust=False,progress=False,threads=False,timeout=12,**opts)
+                col=df[field]
+                if isinstance(col,pd.DataFrame): col=col.iloc[:,0]
+                col.index=col.index.strftime('%Y-%m-%d')
+                col=col.reindex(dates)
+                missing=col.index[col.isna()|(col<=0)].tolist()
+                if not missing: break
+                print('Proxy missing',symbol,len(missing),missing[:8])
+            except Exception as err:
+                print('Proxy fetch',symbol,type(err).__name__)
+        else:
+            bad.append(symbol)
+            continue
+        print('Proxy verified',symbol,day,float(col.iloc[-1]))
+        columns.append(col.to_numpy(dtype=float))
+    if bad: raise ValueError('missing daily prices for '+','.join(bad))
     return list(map(float,proxy_scores(list(zip(*columns)))))
 
 saved=dict(prev.get('MA200_7a',{}))
