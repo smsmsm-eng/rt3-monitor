@@ -45,7 +45,7 @@ header small{white-space:nowrap;font-size:12px}header h1{font-size:clamp(16px,5v
 #kid strong{color:#79efda;font-size:22px}#kid input,#kid select{width:100%;box-sizing:border-box;margin:5px 0 12px;font-size:16px;color-scheme:dark}#kid button{width:100%;margin:5px 0}#kid p{margin:8px 0}#kid summary{cursor:pointer}#kid table{width:100%;font-size:14px}#kid td{text-align:left;padding:5px}
 </style>
 <nav id="members" aria-label="口座"><button aria-pressed="true">自分</button><button aria-pressed="false">子供①</button><button aria-pressed="false">子供②</button></nav>
-<div id="kid" hidden></div><div id="owner"><!-- Legacy update probe: <h1>レバナス売買モニター</h1><small>レバナス運用戦略 v6</small> <h1>RT3-150 売買モニター</h1><small>v6（旧称 v5 改訂7）</small> --> <div id="versionNotice" role="status" hidden style="position:sticky;top:0;z-index:99;padding:10px;background:#493815;color:#fff"></div>
+<div id="kid" hidden></div><div id="owner"><details id="familyBudget" style="margin:12px 0;padding:12px;background:#10223d;border:1px solid #325474;border-radius:14px;line-height:1.65"></details><!-- Legacy update probe: <h1>レバナス売買モニター</h1><small>レバナス運用戦略 v6</small> <h1>RT3-150 売買モニター</h1><small>v6（旧称 v5 改訂7）</small> --> <div id="versionNotice" role="status" hidden style="position:sticky;top:0;z-index:99;padding:10px;background:#493815;color:#fff"></div>
 <script>
 (()=>{
  const notice=document.getElementById('versionNotice');
@@ -175,9 +175,46 @@ header small{white-space:nowrap;font-size:12px}header h1{font-size:clamp(16px,5v
 const panel=document.getElementById('kid'),owner=document.getElementById('owner'),tabs=[...document.querySelectorAll('#members button')];
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
 const yen=n=>n.toLocaleString('ja-JP')+'円';
+function familyBudget(){
+ const target=document.getElementById('familyBudget');
+ try{
+ const date=today(),y=+date.slice(0,4),m=+date.slice(5,7);
+ const children=[1,2].map(i=>JSON.parse(localStorage.getItem('ng.family.v1.'+i)||'{}'));
+ const monthly=(year,mo)=>year*100+mo<202904?400000:year*100+mo<203104?100000:200000;
+ const sum=(year,months=12)=>Array.from({length:months},(_,j)=>monthly(year,j+1)).reduce((a,b)=>a+b,0);
+ function figures(year,preview=false){
+ let paid=0,reserved=0;
+ children.forEach((child,j)=>{
+ const birth=child.birth||(!j?'2026':preview?'2027':'');
+ const start=+birth.slice(0,4),row=child.rows?.[year];
+ const amount=row?(row.transfer??(row.w+row.n+row.t)):0;
+ if(!Number.isSafeInteger(amount)||amount<0)throw Error();
+ const planned=birth&&year>start&&year<=start+18&&![2029,2030].includes(year)&&!(year===y&&birth.length===10&&date>=String(start+18)+birth.slice(4))?600000:0;
+ paid+=amount;reserved+=Math.max(amount,planned)
+ });
+ return {paid,reserved,annual:sum(year)}
+ }
+ const {paid,reserved,annual}=figures(y),balance=sum(y,m)-paid;
+ let rows='';
+ for(let yr=2027;yr<=Math.max(2046,y+1,...children.map(c=>+(c.birth||'0').slice(0,4)+19));yr++){
+ const a=figures(yr,true);
+ rows+='<tr><td>'+yr+'</td><td>'+a.annual/10000+'</td><td>'+Number((a.reserved/10000).toFixed(4))+'</td><td>'+Number(((a.annual-a.reserved)/10000).toFixed(4))+'</td></tr>'
+ }
+ target.innerHTML='<summary>'+y+'年の親の投資予算　'+yen(annual-reserved)+'</summary>'+
+ '<p>家族の年間予算　'+yen(annual)+'<br>子供への入金済み　'+yen(paid)+'<br>子供への残り予定　'+yen(reserved-paid)+'</p>'+
+ '<p>実績だけを引いた年間予算　'+yen(annual-paid)+'<br>今月の家族予算　'+yen(monthly(y,m))+'<br>今月末までの累計予算から入金済み分を引くと　'+yen(balance)+'</p>'+
+ (balance<0?'<b>先に必要な資金　'+yen(-balance)+'</b>':'')+
+ '<p>親の投資済み額は未控除です。口座残高や注文額は変更しません。子供の年間実績で入金額を修正できます。</p>'+
+ '<b>年別見込み（万円）</b><p>'+(children[1].birth?'':'子供②はこの表だけ2028年開始と仮定。出生登録までは上の予算に含めません。')+'休止年は実際の入金のみ反映。その他は予定額を確保します。</p><table><thead><tr><th>年</th><th>家族</th><th>子供</th><th>親</th></tr></thead><tbody>'+rows+'</tbody></table>';
+ }catch{target.innerHTML='<summary>家族予算を計算できません。端末の記録を確認してください。</summary>'}
+}
+familyBudget();
+window.addEventListener('storage',familyBudget);
+window.addEventListener('pageshow',familyBudget);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)familyBudget()});
 function show(i){
  tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
- owner.hidden=!!i;panel.hidden=!i;panel.replaceChildren();if(!i)return;
+ owner.hidden=!!i;panel.hidden=!i;panel.replaceChildren();if(!i){familyBudget();return}
  const key='ng.family.v1.'+i,now=today(),year=+now.slice(0,4),get=id=>panel.querySelector('#'+id);
  let s;
  try{s=JSON.parse(localStorage.getItem(key)||'{}')}catch{panel.textContent='端末データを読めません。保存設定をご確認ください。';return}
@@ -203,18 +240,18 @@ function show(i){
  const title=done?'親からの入金終了':year<start?start+'年から開始':pause?'原則休止':year>=adult?'成人枠を確認':paid>=600000?'今年の入金完了':n>=6000000?'特定口座 · v7':'こどもNISA';
  get('plan').innerHTML='<article>'+year+'年　'+(birth?'':'仮予定 · 生年月日未登録')+'<br><strong>'+title+'</strong><p>今年の記録　'+yen(paid)+'<br>NISA累計　'+yen(n)+' / 600万円<br>元本合計　'+yen(total)+'</p><p>親の入金終了　'+(cutoff||end+'年の誕生日')+'<br>成人NISA対象　'+adult+'年から</p></article>'+
  '<article><b>年間の購入設定案</b><p>オルカン　30万円<br>'+fund+'　30万円</p>各商品とも月100円 × 12回 ＋ 年初298,800円。SBIで対象商品と設定可否を確認。最終年は18歳の誕生日前に入金を終了。<button id="fund">'+(s.em?'新規分をiFreeNEXTに戻す':'対象化を確認済み · 新規分をeMAXISへ')+'</button><p>既存分は原則保有。休止年に含み損か含み益が小さい場合のみ、残枠・翌年復活額・価格変動を確認して乗り換えを検討。</p></article>'+
- '<article><b>年間実績の記録</b><p>年ごとの累計額を上書きします。乗り換え資金は二重計上しません。実際の残枠はSBIで確認してください。</p><form id="log"><label>対象年<select id="yr"></select></label>'+['オルカン','NASDAQ100','特定 v7（待機円含む）'].map((l,j)=>'<label>'+l+'（円）<input id="v'+j+'" type="number" inputmode="numeric" min="0" max="600000" required></label>').join('')+'<button>年間実績を保存</button></form></article>'+
+ '<article><b>年間実績の記録</b><p>年ごとの累計額を上書きします。乗り換え資金は二重計上しません。実際の残枠はSBIで確認してください。</p><form id="log"><label>対象年<select id="yr"></select></label>'+['オルカン','NASDAQ100','特定 v7（待機円含む）'].map((l,j)=>'<label>'+l+'（円）<input id="v'+j+'" type="number" inputmode="numeric" min="0" max="600000" required></label>').join('')+'<label>親からの年間入金累計（円）<input id="transfer" type="number" inputmode="numeric" min="0" max="600000" placeholder="空欄なら上の3項目の合計"></label>年初にまとめて送金した場合は送金累計を入力。購入額との重複はありません。<button>年間実績を保存</button></form></article>'+
  '<article><details><summary>年別の基本計画を見る</summary><p>出生翌年から。資金不足なら休止。NISA満額後に特定v7へ移行。商品取扱は要確認。実績により移行年は変動します。</p><table>'+list+'</table></details></article>';
  get('fund').onclick=()=>save({...s,em:!s.em});
  const sel=get('yr');for(let y=start;y<=Math.min(end,year);y++)sel.add(new Option(y+'年',y,true,true));
  if(!sel.length){get('log').hidden=true;return}
  const keys=['w','n','t'];
- sel.onchange=()=>keys.forEach((k,j)=>get('v'+j).value=rows[sel.value]?.[k]||0);sel.onchange();
+ sel.onchange=()=>{get("transfer").value=rows[sel.value]?.transfer??"";keys.forEach((k,j)=>get('v'+j).value=rows[sel.value]?.[k]||0)};sel.onchange();
  get('log').onsubmit=e=>{e.preventDefault();const [w,n,t]=keys.map((_,j)=>+get('v'+j).value);
  if(w+n+t>600000)return alert('年間60万円以内で記録してください');
- const updated={...rows,[sel.value]:{w,n,t}};
+ const updated={...rows,[sel.value]:{w,n,t,transfer:get('transfer').value===''?null:+get('transfer').value}};
  if(Object.values(updated).reduce((a,b)=>a+b.w+b.n,0)>6000000)return alert('NISA元本が600万円を超えています');
  save({...s,rows:updated})}
 }
 tabs.forEach((b,i)=>b.onclick=()=>show(i))
-})();</script><script src="rt3.js?v=7-20270101h"></script></body></html>
+})();</script><script src="rt3.js?v=7-20270101i"></script></body></html>
